@@ -29,7 +29,10 @@ const FILM = args.film ? resolve(ROOT, args.film === 'true' ? 'credits/film.json
 const WORKERS = Math.max(1, Number(args.workers ?? Math.min(5, Math.floor(availableParallelism() / 2))));
 const ONLY = args.only ? args.only.split(',').map((s) => s.trim()).filter(Boolean) : null;
 const NO_AUDIO = Boolean(args['no-audio'] || ONLY);
-const DEFAULT_AUDIO = resolve(ROOT, args.audio ?? 'src/assets/music/jahaan-acoustic.mp3');
+// default track: the full Jahaan (Acoustic). The site's 76 s clip (src/assets/music/jahaan-acoustic.mp3) is this song from 0:23,
+// so starting at 23 s keeps every earlier render's music identical while leaving room for a longer film.
+const DEFAULT_AUDIO = resolve(ROOT, args.audio ?? 'credits/assets/jahaan-full.mp3');
+const DEFAULT_START = args.audio ? 0 : 23.0;
 const PORT0 = Number(args.port ?? 9400);
 const VIDEO_DIR = resolve(ROOT, 'video');
 const AUDIO_EXT = /\.(m4a|mp3|wav|aac|ogg|flac|opus)$/i;
@@ -164,7 +167,7 @@ function pageMeta(page, info, assets) {
   const audio = info.audio?.src
     ? { src: resolve(CREDITS_DIR, info.audio.src), start: Number(info.audio.start ?? 0), explicitStart: info.audio.start != null,
       fadeOut: Array.isArray(info.audio.fadeOut) ? info.audio.fadeOut.map(Number) : null }
-    : { src: DEFAULT_AUDIO, start: 0 };
+    : { src: DEFAULT_AUDIO, start: DEFAULT_START };
   if (!isFile(audio.src)) { console.warn(`  ! ${page}: no audio file at ${rel(audio.src)}; silence`); audio.src = null; }
   return { page, styleHash, segments, deps: [...deps], named: [...named], end: info.end, audio };
 }

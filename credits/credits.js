@@ -30,7 +30,7 @@ window.CREDITS = {
         { ...TRIBUTE_PHOTO, src: 'assets/tribute/om-prakashji-mundada.jpg', caption: 'स्व. श्री Om Prakashji Mundada' },
       ] },
 
-    // long fade-out so the music's 1.8 s end fade lands with the picture
+    // slow fade to black before the cast & crew cards (cast.html)
     { at: 13.6, dur: 4.6, fadeOut: 1.6, type: 'presents', name: 'The Families of Hrishikesh & Nandita', sub: 'Present' },
   ],
   end: 18.4,

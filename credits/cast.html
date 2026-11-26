@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cast &amp; Crew</title>
+<!--
+  Cast & crew cards in the "Sangeet night" style: warm bokeh lights on near-black, a script role, a thin gold
+  rule and the names in caps. The cards come from cast.js; the bokeh runs on underneath every card.
+  Same contract as roll.html: every visual is a pure function of time, seek(t) draws the frame at t,
+  window.READY once fonts and images are decoded, T.end is the length.
+  Preview: open in a browser (click for music). ?t=12 freezes at 12 s, ?card=4 freezes in the middle of the
+  4th card, ?safe shows the 90% title-safe frame. Layout problems (text under 22 px, outside title-safe, an image
+  shown above half its natural resolution at 4K) are logged with console.error, so render.mjs prints them.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Dancing+Script:wght@700&display=block" rel="stylesheet">
+<style>
+  :root { --bg: #0c070b; --role: #f6dfb0; --rule: #e9cf9b; --name: #fbf1df; --ls: .06em; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: var(--bg);
+           overflow: hidden; transform-origin: 0 0; }
+  #bokeh, #vig, #grain { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; }
+  #grain { mix-blend-mode: overlay; opacity: .11; }
+  #black { position: absolute; inset: 0; background: #000; pointer-events: none; }
+
+  .card { position: absolute; inset: 0; display: none; }
+  .block { position: absolute; left: 50%; top: 50%; width: max-content; transform: translate(-50%, -50%);
+           white-space: nowrap; }
+  .center { text-align: center; }
+
+  /* the script role line: Dancing Script 700 (the most legible script tested; see the font strip), with a dark
+     halo so it separates from the bokeh when read from the back of a hall */
+  .role { font: 700 88px 'Dancing Script', cursive; color: var(--role); line-height: 1.15; padding: 0 .08em;
+          text-shadow: 0 0 10px rgba(12, 7, 11, .9), 0 0 26px rgba(12, 7, 11, .65), 0 2px 4px rgba(0, 0, 0, .75); }
+  .rule { width: 380px; height: 2px; margin: 26px auto;
+          background: linear-gradient(90deg, transparent, var(--rule), transparent); }
+  .nm { font: 600 88px 'Cormorant Garamond', serif; color: var(--name); line-height: 1.15; text-transform: uppercase;
+        letter-spacing: var(--ls); text-shadow: 0 0 28px rgba(255, 200, 120, .35), 0 2px 6px rgba(0, 0, 0, .6); }
+  .nm .ln { width: max-content; }
+  .center .nm .ln { margin: 0 auto; padding-left: var(--ls); }   /* trailing tracking would push a line off-centre */
+  /* rotating names: every still sits in the same grid cell, so the role and rule never move when they change */
+  .nm.rot { display: grid; }
+  .nm.rot > .var { grid-area: 1 / 1; align-self: start; }
+  .logo { display: block; margin: 34px auto 0; filter: drop-shadow(0 0 22px rgba(255, 200, 120, .22)); }
+
+  /* Featuring: the photo beside the text, melting into the bokeh through a feathered oval */
+  .row { display: flex; align-items: center; gap: 84px; }
+  .row.right { flex-direction: row-reverse; }
+  .ftext { text-align: left; }
+  .ftext .rule { margin: 26px 0; }
+  .ftext .role { padding-left: 0; }
+  .row.right .ftext { text-align: right; }
+  .row.right .ftext .rule { margin-left: auto; }
+  .row.right .ftext .role { padding: 0 .08em 0 0; }
+  .row.right .nm .ln { margin-left: auto; margin-right: calc(-1 * var(--ls)); }
+  .soft { position: relative; overflow: hidden; flex: none;
+          -webkit-mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 44%, rgba(0,0,0,.78) 64%, rgba(0,0,0,.32) 84%, transparent 100%);
+          mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 44%, rgba(0,0,0,.78) 64%, rgba(0,0,0,.32) 84%, transparent 100%); }
+  .soft img { position: absolute; display: block; filter: sepia(.14) saturate(.9) brightness(.97);
+          /* the photo's own edges are feathered too, wherever the oval reaches them */
+          -webkit-mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent),
+                              linear-gradient(180deg, transparent, #000 9%, #000 91%, transparent);
+          -webkit-mask-composite: source-in;
+          mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent),
+                      linear-gradient(180deg, transparent, #000 9%, #000 91%, transparent);
+          mask-composite: intersect; }
+
+  /* faint mandala behind some cards, turning slowly (opacity: MANDALA.opacity in cast.js) */
+  .mandala { position: absolute; display: block; pointer-events: none; will-change: transform, opacity; }
+
+  #safe { position: absolute; left: 96px; top: 54px; width: 1728px; height: 972px; display: none;
+          border: 2px dashed rgba(255, 80, 80, .6); pointer-events: none; }
+  #hint { position: fixed; left: 16px; bottom: 12px; color: #777; font: 13px system-ui, sans-serif; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="bokeh"></canvas>
+  <canvas id="vig"></canvas>
+  <div id="black"></div>
+  <canvas id="grain"></canvas>
+  <div id="safe"></div>
+</div>
+<div id="hint"></div>
+
+<script src="fx.js"></script>
+<script src="player.js"></script>
+<script src="cast.js"></script>
+<script>
+const W = 1920, H = 1080;
+const SAFE = { x0: W * 0.05, y0: H * 0.05, x1: W * 0.95, y1: H * 0.95 };
+const MIN_FONT = 22, MAX_NAME_W = 1350, MAX_TWO_LINE_W = 1600;   // 3 lines only if 2 can't fit title-safe
+const $ = (id) => document.getElementById(id);
+
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, u) => a + (b - a) * u;
+const ramp = (t, a, b) => clamp((t - a) / Math.max(1e-4, b - a));
+const smooth = (u) => u * u * (3 - 2 * u);
+const easeOut = (u) => 1 - (1 - u) ** 3;
+const rng = FX.rng;
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+// ---------- timeline from cast.js ----------
+// Each card owns a slot [at, at + hold); it leaves with a quick fade that runs OUT_TAIL past the slot, so it
+// cross-fades briefly with the next card's entrance. The bokeh never stops.
+const OUT = 0.3, OUT_TAIL = 0.1, FADE_IN = 0.8, FADE_OUT = 1.2;
+const LS0 = 0.11, LS1 = 0.06;                 // names track in from LS0 to LS1 em
+const DRIFT = 0.014;                          // slow push-in of each card's text over its slot
+const PHOTO_S = [0.955, 0.985];               // the photo's own push-in
+const SWAP_OUT = 0.35, SWAP_IN = 0.4;         // rotating names: the old still fades out fully, then the new one fades in
+const C = window.CAST ?? { cards: [] };
+const MANDALA = { src: 'assets/cast/mandala-gold.png', opacity: 0.12, degPerSec: 5, ...C.mandala };
+let at = C.lead ?? 0.5;
+const cards = C.cards.map((raw, i) => {
+  const hold = raw.hold ?? (raw.photo ? C.featureHold ?? 4 : C.hold ?? 2.8);
+  const c = { raw, n: i + 1, at, hold, end: at + hold + OUT_TAIL };
+  at = Math.round((at + hold) * 1000) / 1000;      // no float drift in the timeline
+  return c;
+});
+const T = { end: Math.round((at + (C.tail ?? 1.5)) * 1000) / 1000, cards };
+window.T = T;
+
+// ---------- bokeh: precomputed sprites, each frame only places them ----------
+// The 70 lights of the approved mock-up (same seed and draw order), a few spares just off the right edge for
+// the slow leftward drift, and a dim far layer of small lights underneath. Bigger = nearer = drifts faster.
+function bokehLights() {
+  const COLS = (w) => (w < 0.6 ? '255,190,100' : w < 0.85 ? '255,140,70' : '255,230,190');
+  const band = (r, top, bot) => (r() < 0.5 ? r() * top : bot + r() * (H - bot));
+  const L = [];
+  const r = rng(5);
+  for (let i = 0; i < 70; i++) {
+    const cx = r() * W, cy = band(r, 330, 760), rad = 18 + r() * 70, col = COLS(r());
+    L.push({ cx, cy, rad, col, a0: 0.10 + r() * 0.22, a1: 0.08 + r() * 0.12 });
+  }
+  const r2 = rng(77);
+  for (let i = 0; i < 5; i++) {
+    const cx = W + r2() * 90, cy = band(r2, 330, 760), rad = 18 + r2() * 70, col = COLS(r2());
+    L.push({ cx, cy, rad, col, a0: 0.10 + r2() * 0.22, a1: 0.08 + r2() * 0.12 });
+  }
+  const r3 = rng(31), far = [];
+  for (let i = 0; i < 36; i++) {
+    const cx = r3() * (W + 40), cy = band(r3, 300, 790), rad = 4 + r3() * 9, col = COLS(r3());
+    far.push({ cx, cy, rad, col, a0: 0.16 + r3() * 0.22, a1: 0.10 + r3() * 0.12 });
+  }
+  const all = [...far, ...L];
+  const m = rng(123);
+  for (const b of all) {
+    const depth = clamp((b.rad - 4) / 84);
+    b.vx = -(0.25 + 1.35 * depth);                         // px/s: 10-64 px over the whole section
+    b.bobA = 1.5 + 4.5 * depth; b.bobP = 14 + m() * 14; b.bobF = m() * 6.283;
+    b.wobA = 1 + 3 * depth; b.wobP = 17 + m() * 15; b.wobF = m() * 6.283;
+    const twinkly = m() < 0.35;
+    b.twA = twinkly ? 0.28 + m() * 0.3 : 0.06 + m() * 0.12; b.twHz = 0.06 + m() * 0.16; b.twF = m() * 6.283;
+  }
+  return all;
+}
+
+function makeBokeh(cv, dpr) {
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  const ctx = cv.getContext('2d');
+  const lights = bokehLights();
+  for (const b of lights) {                         // one sprite per light, drawn once at device resolution
+    const R = b.rad * dpr, pad = 2, s = Math.ceil(2 * R) + 2 * pad;
+    const sp = document.createElement('canvas'); sp.width = sp.height = s;
+    const x = sp.getContext('2d'), c = s / 2;
+    const g = x.createRadialGradient(c, c, 0, c, c, R);
+    g.addColorStop(0, `rgba(${b.col},${b.a0})`); g.addColorStop(0.85, `rgba(${b.col},${b.a1})`); g.addColorStop(1, `rgba(${b.col},0)`);
+    x.fillStyle = g; x.fillRect(0, 0, s, s);
+    b.sprite = sp; b.half = c;
+  }
+  const MID = 20;                                   // at t = 20 s the lights sit where the mock-up put them
+  return (t) => {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    for (const b of lights) {
+      const x = b.cx + b.vx * (t - MID) + b.wobA * Math.sin((6.283 * t) / b.wobP + b.wobF);
+      const y = b.cy + b.bobA * Math.sin((6.283 * t) / b.bobP + b.bobF);
+      if (x + b.rad < -4 || x - b.rad > W + 4) continue;
+      ctx.globalAlpha = 1 - b.twA * (0.5 - 0.5 * Math.cos(6.283 * b.twHz * t + b.twF));
+      ctx.drawImage(b.sprite, x * dpr - b.half, y * dpr - b.half);
+    }
+  };
+}
+
+function drawVignette(cv, dpr) {                     // static: drawn once
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  const x = cv.getContext('2d');
+  x.scale(dpr, dpr);
+  const v = x.createRadialGradient(960, 540, 300, 960, 540, 1100);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.7)');
+  x.fillStyle = v; x.fillRect(0, 0, W, H);
+}
+
+// ---------- cards ----------
+const images = [];
+function image(src) {
+  const img = new Image();
+  img.src = src;
+  images.push(img);
+  return img;
+}
+
+function nameEl(lines) {
+  const nm = el('div', 'nm');
+  for (const l of lines) nm.appendChild(el('div', 'ln', l));
+  return nm;
+}
+function rotateEl(stills) {                       // one .var per still, all in one grid cell
+  const nm = el('div', 'nm rot');
+  for (const v of stills) {
+    const ve = el('div', 'var');
+    for (const l of [].concat(v)) ve.appendChild(el('div', 'ln', l));
+    nm.appendChild(ve);
+  }
+  return nm;
+}
+
+function build() {
+  const stage = $('stage'), before = $('black');
+  for (const c of cards) {
+    const r = c.raw, card = el('div', 'card');
+    c.role = el('div', 'role', r.role ?? '');
+    c.rule = el('div', 'rule');
+    let block;
+    if (r.photo) {
+      const p = r.photo, right = p.side === 'right';
+      block = el('div', `block row ${right ? 'right' : 'left'}`);
+      const soft = el('div', 'soft'), img = image(p.src);
+      soft.appendChild(img);
+      c.photo = { soft, img, p };
+      c.names = nameEl(r.lines ?? splitName(r.name));
+      c.rule.style.transformOrigin = right ? '100% 50%' : '0 50%';
+      const text = el('div', 'ftext');
+      text.append(c.role, c.rule, c.names);
+      block.append(soft, text);
+    } else {
+      block = el('div', 'block center');
+      block.append(c.role, c.rule);
+      if (r.logo) {
+        c.logo = image(r.logo.src);
+        c.logo.className = 'logo';
+        c.logo.style.width = `${r.logo.w ?? 620}px`;
+        block.appendChild(c.logo);
+      } else if (r.rotate) {
+        c.names = rotateEl(r.rotate);
+        c.vars = [...c.names.children];
+        c.every = r.rotateEvery ?? 3;
+        block.appendChild(c.names);
+      } else {
+        c.names = nameEl(r.lines ?? [r.name ?? '']);
+        block.appendChild(c.names);
+      }
+    }
+    if (r.mandala) {
+      c.mandala = image(MANDALA.src);
+      c.mandala.className = 'mandala';
+      const m = rng(4000 + c.n);
+      c.spin = { phase: m() * 360, dir: c.n % 2 ? 1 : -1 };
+      card.appendChild(c.mandala);
+    }
+    card.appendChild(block);
+    stage.insertBefore(card, before);
+    Object.assign(c, { el: card, block, shown: false });
+  }
+}
+function fitLines(text, host) {
+  const probe = el('div', 'ln');
+  host.appendChild(probe);
+  const w = (t) => { probe.textContent = t; return probe.getBoundingClientRect().width; };
+  let best = [text];
+  if (w(text) > MAX_NAME_W) {
+    const cuts = [...text.matchAll(/(,|&|\band)\s/g)].map((m) => m.index + m[1].length);
+    const split = (ks) => [0, ...ks].map((k, i) => text.slice(k, ks[i] ?? text.length).trim());
+    const score = (ls) => Math.max(...ls.map(w));
+    let bestW = Infinity;
+    for (const k of cuts) { const ls = split([k]), sw = score(ls); if (sw < bestW) { bestW = sw; best = ls; } }
+    if (bestW > MAX_TWO_LINE_W)
+      for (const k1 of cuts) for (const k2 of cuts) if (k2 > k1) {
+        const ls = split([k1, k2]), sw = score(ls); if (sw < bestW) { bestW = sw; best = ls; }
+      }
+  }
+  probe.remove();
+  return best;
+}
+function splitName(name = '') {                       // Featuring cards: first name / surname
+  const i = name.lastIndexOf(' ');
+  return i > 0 ? [name.slice(0, i), name.slice(i + 1)] : [name];
+}
+
+// after fonts load: photo geometry, and names too wide for one line break after the "&"
+function layout(c) {
+  if (c.photo) {
+    const { soft, img, p } = c.photo;
+    const k = p.scale ?? 0.5;                        // CSS px per photo px (0.5 = its own pixels on a 4K frame)
+    const dw = img.naturalWidth * k, dh = img.naturalHeight * k;
+    const [fx, fy] = p.focus ?? [0.5, 0.5], [rx, ry] = p.radius ?? [0.5, 0.5];
+    soft.style.width = `${2 * rx * dw}px`; soft.style.height = `${2 * ry * dh}px`;
+    Object.assign(img.style, { width: `${dw}px`, height: `${dh}px`, left: `${-(fx - rx) * dw}px`, top: `${-(fy - ry) * dh}px`,
+      transformOrigin: `${fx * 100}% ${fy * 100}%` });
+  }
+  if (c.names && !c.photo) {
+    // a name wider than MAX_NAME_W breaks after ", " / "&" / "and" onto 2 (or, if wider than MAX_TWO_LINE_W, 3) centred lines,
+    // choosing the break that makes the widest line narrowest. Strings given as arrays keep their own lines.
+    c.el.style.display = 'block';
+    c.names.style.setProperty('--ls', `${LS1}em`);
+    const groups = c.vars ?? [c.names];
+    groups.forEach((g, k) => {
+      const src = c.vars ? c.raw.rotate[k] : (c.raw.lines ?? c.raw.name ?? '');
+      if (Array.isArray(src)) return;
+      const lines = fitLines(src, g);
+      if (lines.length > 1) { g.replaceChildren(...lines.map((l) => el('div', 'ln', l))); c.broke = true; }
+    });
+    c.el.style.display = 'none';
+  }
+  if (c.mandala) {
+    const m = c.raw.mandala, size = m.size ?? 900;
+    let { x = W / 2, y = H / 2 } = m;
+    if (m.at === 'photo' && c.photo) {                // centred behind the Featuring photo, at rest
+      c.el.style.display = 'block';
+      pose(c, c.hold * 0.5);
+      const r = c.photo.soft.getBoundingClientRect();
+      x = (r.left + r.right) / 2; y = (r.top + r.bottom) / 2;
+      // keep the photo clean: the mandala fades out underneath it, so its lines don't show through the feathered edge
+      const hole = `radial-gradient(circle closest-side, transparent ${(Math.max(r.width, r.height) * 0.42 / (size / 2) * 100).toFixed(1)}%, #000 ${(Math.max(r.width, r.height) * 0.62 / (size / 2) * 100).toFixed(1)}%)`;
+      c.mandala.style.webkitMaskImage = hole; c.mandala.style.maskImage = hole;
+      c.el.style.display = 'none';
+    }
+    Object.assign(c.mandala.style, { width: `${size}px`, height: `${size}px`, left: `${x - size / 2}px`, top: `${y - size / 2}px` });
+  }
+}
+
+// one card's look: `local` = seconds since its slot began; check=true poses it at its widest (layout check)
+function pose(c, local, check = false) {
+  const u = ramp(local, 0, c.hold);
+  const roleIn = check ? 1 : smooth(ramp(local, 0.1, 0.5));   // starts with the names, after the previous card has gone
+  const rise = check ? 1 : easeOut(ramp(local, 0, 0.6));
+  c.role.style.opacity = roleIn;
+  c.role.style.transform = `translateY(${12 * (1 - rise)}px)`;
+  const rule = check ? 1 : smooth(ramp(local, 0.1, 0.5));
+  c.rule.style.transform = `scaleX(${rule})`;
+  const namesIn = check ? 1 : smooth(ramp(local, 0.1, 0.5));   // names readable fast: they hold >= 2.3 s on screen
+  if (c.names) {
+    c.names.style.opacity = namesIn;
+    const ls = check ? LS0 : lerp(LS0, LS1, easeOut(ramp(local, 0.1, 1.2)));
+    c.names.style.setProperty('--ls', `${ls.toFixed(4)}em`);
+  }
+  if (c.vars) {
+    // still k is on from k*every (after the previous one has faded out fully) until (k+1)*every
+    c.vars.forEach((v, k) => {
+      const inO = k === 0 ? 1 : smooth(ramp(local, k * c.every + SWAP_OUT, k * c.every + SWAP_OUT + SWAP_IN));
+      const outO = k === c.vars.length - 1 ? 1 : 1 - smooth(ramp(local, (k + 1) * c.every, (k + 1) * c.every + SWAP_OUT));
+      v.style.opacity = check ? 1 : inO * outO;
+    });
+  }
+  if (c.logo) {
+    c.logo.style.opacity = namesIn;
+    c.logo.style.transform = `scale(${check ? 1.03 : lerp(1.03, 1, easeOut(ramp(local, 0.1, 1.2)))})`;
+  }
+  if (c.photo) {
+    c.photo.soft.style.opacity = check ? 1 : smooth(ramp(local, 0, 0.9));
+    c.photo.img.style.transform = `scale(${lerp(PHOTO_S[0], PHOTO_S[1], check ? 1 : u)})`;
+  }
+  c.block.style.transform = `translate(-50%, -50%) scale(${1 + DRIFT * (check ? 1 : u)})`;
+  if (c.mandala) {
+    c.mandala.style.opacity = MANDALA.opacity * (check ? 1 : smooth(ramp(local, 0, 0.9)));
+    const deg = c.spin.phase + c.spin.dir * MANDALA.degPerSec * (c.at + local);
+    c.mandala.style.transform = `rotate(${(deg % 360).toFixed(3)}deg)`;
+  }
+}
+
+// ---------- layout checks: min text size, title-safe, image resolution ----------
+function checkLayout(c) {
+  const issues = [];
+  for (const e of [c.block, ...c.block.querySelectorAll('*')]) {
+    const cs = getComputedStyle(e);
+    const hasText = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+    if (hasText && parseFloat(cs.fontSize) < MIN_FONT) issues.push(`text "${e.textContent.slice(0, 30)}" is ${cs.fontSize}`);
+    let r = null;
+    if (hasText) { const rg = document.createRange(); rg.selectNodeContents(e); r = rg.getBoundingClientRect(); }
+    else if (e.classList.contains('soft') || e.classList.contains('logo')) r = e.getBoundingClientRect();
+    if (r && (r.left < SAFE.x0 || r.right > SAFE.x1 || r.top < SAFE.y0 || r.bottom > SAFE.y1))
+      issues.push(`"${(e.textContent || e.className).slice(0, 30)}" is outside title-safe (${r.left.toFixed(0)},${r.top.toFixed(0)} – ${r.right.toFixed(0)},${r.bottom.toFixed(0)})`);
+    if (e.tagName === 'IMG' && e.naturalWidth) {
+      const shown = e.getBoundingClientRect().width * 2;     // device px across on a 4K frame
+      const allow = c.photo?.img === e ? c.photo.p.allowUpscale ?? 1 : 1;   // the user accepted a slight upscale for the baby photos
+      if (shown > e.naturalWidth * allow * 1.001 && !e.classList.contains('mandala')) issues.push(`image ${e.naturalWidth}x${e.naturalHeight} is shown ${Math.round(shown)} px wide at 4K (more than its own pixels)`);
+    }
+  }
+  return issues.map((s) => `card ${c.n} (${c.raw.role}): ${s}`);
+}
+
+let drawBokeh = () => {}, drawGrain = () => {};
+
+// ---------- the frame at time t ----------
+function drawFrame(t) {
+  drawBokeh(t);
+  for (const c of cards) {
+    if (!c.el) continue;
+    const o = t >= c.at && t < c.end ? 1 - smooth(ramp(t, c.end - OUT, c.end)) : 0;
+    if (o <= 0) {
+      if (c.shown) { c.el.style.display = 'none'; c.shown = false; }
+      continue;
+    }
+    if (!c.shown) { c.el.style.display = 'block'; c.shown = true; }
+    c.el.style.opacity = o;
+    pose(c, t - c.at);
+  }
+  $('black').style.opacity = 1 - smooth(ramp(t, 0, FADE_IN)) * (1 - smooth(ramp(t, T.end - FADE_OUT, T.end)));
+  drawGrain(t);
+}
+
+function nextPaint() {
+  return new Promise((res) => {
+    let done = false;
+    const finish = () => { if (!done) { done = true; res(); } };
+    requestAnimationFrame(() => requestAnimationFrame(finish));
+    setTimeout(finish, 250);
+  });
+}
+window.seek = (t) => { drawFrame(t); return nextPaint(); };
+
+// ---------- boot ----------
+async function boot() {
+  await Promise.all(['700 88px "Dancing Script"', '600 88px "Cormorant Garamond"'].map((f) => document.fonts.load(f, 'Featuring… ÉA&')));
+  await document.fonts.ready;
+
+  build();
+  await Promise.all(images.map((img) => img.decode().catch(() => console.error(`image failed to load: ${img.src.slice(0, 80)}`))));
+
+  const issues = [];
+  for (const c of cards) {
+    layout(c);
+    c.el.style.display = 'block';
+    pose(c, 0, true);                   // widest pose: full drift, names at their widest tracking
+    issues.push(...checkLayout(c));
+    c.el.style.display = 'none';
+  }
+  issues.forEach((s) => console.error(s));
+  window.LAYOUT_ISSUES = issues;
+
+  const dpr = Math.max(1, window.devicePixelRatio || 1);
+  drawBokeh = makeBokeh($('bokeh'), dpr);
+  drawVignette($('vig'), dpr);
+  drawGrain = FX.grain($('grain'), W, H, dpr);
+  window.SEGMENTS = segments();
+
+  const params = new URLSearchParams(location.search);
+  if (params.has('render')) { drawFrame(0); window.READY = true; return; }
+
+  const fit = () => {
+    const s = Math.min(innerWidth / W, innerHeight / H);
+    $('stage').style.transform = `translate(${(innerWidth - W * s) / 2}px, ${(innerHeight - H * s) / 2}px) scale(${s})`;
+  };
+  fit();
+  addEventListener('resize', fit);
+  if (params.has('safe')) $('safe').style.display = 'block';
+  const cardN = params.has('card') ? cards[parseInt(params.get('card'), 10) - 1] : null;
+  startPlayer({
+    end: T.end, drawFrame, audioSrc: '../src/assets/music/jahaan-acoustic.mp3',
+    start: cardN ? cardN.at + cardN.hold * 0.55 : undefined,
+    note: issues.length ? `⚠ ${issues.length} layout issue(s): see console` : '',
+  });
+}
+
+// pipeline contract: one segment per card, from its slot start to the next card's (the first from 0, the last
+// to T.end). The previous card's quick fade-out runs into each segment, so a key holds every card visible in it.
+function segments() {
+  const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24);
+  return cards.map((c, i) => {
+    const start = i === 0 ? 0 : c.at, end = i === cards.length - 1 ? T.end : cards[i + 1].at;
+    const seen = cards.filter((d) => d.at < end && d.end > start).map((d) => d.raw);
+    return { id: `${String(c.n).padStart(2, '0')}-${slug(c.raw.name ?? c.raw.role)}`, start, end,
+             still: c.at + c.hold * 0.55, key: JSON.stringify({ start, end, cards: seen }) };
+  });
+}
+window.STYLE_DEPS = ['fx.js', 'player.js', 'cast.js'];
+boot();
+</script>
+</body>
+</html>
