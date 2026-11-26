@@ -30,3 +30,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+credits/.cache/
+# wedding film: renders and media stay on this laptop (family photos, signature, licensed tune/painting)
+video/
+credits/assets/

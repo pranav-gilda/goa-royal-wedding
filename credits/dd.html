@@ -1,0 +1,528 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hriday Se Nata</title>
+<!--
+  Opening minute: a homage to the 1970s-80s Doordarshan signature-tune montage, on the original tune
+  (assets/dd-tune.m4a = the reference from 10.3 s). Spiral -> the "eye" forms with the couple's engagement
+  photo in the disc -> close-up push-in -> zoom out to the eye logo with our title under it.
+
+  Same contract as index.html / roll.html: every visual is a pure function of time, seek(t) draws the frame at
+  t, window.READY once fonts, the photo and the shader are ready, T.end is the length.
+  The spiral / eye is one WebGL fragment shader (analytic shapes + streak noise for the furry edges); the photo,
+  title and bug are canvas/DOM on top so they stay crisp at 4K.
+  URL: ?draft=1 renders the shader at half resolution (and skips grain); ?gl=0.75 sets that resolution directly.
+  Preview: open in a browser, click to play (with the tune); ?t=30 opens paused at 30 s.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hind:wght@500;600;700&display=block" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: #000;
+           overflow: hidden; transform-origin: 0 0; }
+  #stage > canvas, #stage > div.layer { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+  #title { position: absolute; left: 0; width: 1920px; text-align: center; opacity: 0;
+           transform-origin: 50% 0; color: var(--salmon); white-space: nowrap; }
+  #title .hi { font: 700 112px/1.15 Hind, sans-serif; display: inline-block; transform: scaleX(1.06);
+               text-shadow: -2px 0 rgba(255, 50, 30, .45), 2px 0 rgba(60, 200, 190, .22), 0 0 22px rgba(235, 110, 80, .45); }
+  #title .en { font: 500 30px/1 Hind, sans-serif; letter-spacing: .42em; padding-left: .42em; margin-top: 14px;
+               color: var(--salmon-soft); text-shadow: -1.5px 0 rgba(255, 50, 30, .4), 0 0 12px rgba(235, 110, 80, .35); }
+  #bugText { position: absolute; font: 600 22px/1 Hind, sans-serif; letter-spacing: .3em; padding-left: .3em;
+             color: #f2e9e1; text-align: center; text-shadow: -1px 0 rgba(255, 50, 30, .35), 0 0 3px rgba(0, 0, 0, .35); }
+  #grain { mix-blend-mode: overlay; opacity: .09; pointer-events: none; }
+  :root { --salmon: #eb7a5e; --salmon-soft: #e98d74; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="gl"></canvas>
+  <canvas id="photo"></canvas>
+  <div class="layer" id="text">
+    <div id="title"><div class="hi"></div><div class="en"></div></div>
+    <div id="bugText"></div>
+  </div>
+  <canvas id="tv"></canvas>
+  <canvas id="grain"></canvas>
+</div>
+
+<script src="fx.js"></script>
+<script src="player.js"></script>
+<script>
+// ======================= easy-to-change settings =======================
+const TITLE_HI = 'हृदय से नाता';
+const TITLE_EN = 'HRIDAY SE NATA';
+const BUG_ON = true;           // corner bug (mini eye + label), like the DD NATIONAL bug. false removes it.
+const BUG_LABEL = 'SHAADI';
+const PHOTO = 'assets/engaged.jpeg';
+// the square of the photo that fills the disc (source px of the 799x1200 photo): centred on the two faces
+const PHOTO_CROP = { cx: 432, cy: 400, r: 320 };
+const SALMON = [0.922, 0.478, 0.369];   // #eb7a5e, the DD salmon
+
+// ======================= timeline (seconds, = tune time) =======================
+// Measured off the reference montage (tune starts at 10.3 s in the reference video). The fades, cut, disc,
+// photo and title times below drive the page directly; smooth/pushIn/zoomOut document the camera, whose actual
+// moves are the keyframe tracks in S1 / S2 further down (scale = disc radius in CSS px, cy, twist, rot, fur).
+const T = {
+  end: 62.2,             // tune length
+  fadeIn: [0, 0.5],
+  cut: 15.19,            // shot 1 (three-arm spiral) hard-cuts to shot 2 through the reference's tape dropout
+  glitch: 0.06,          // two frames of red dropout (reference 15.19-15.26), new shot from 15.25
+  disc: [17.6, 18.6],    // the disc dissolves in, full size, inside the whirl
+  photoIn: [19.4, 22.6], // the photo surfaces in the disc as a salmon duotone
+  smooth: [23.4, 26.4],  // push-in: the fur combs out into the clean swooshes
+  natural: [25.4, 28.6], // the photo comes to natural colour (where दूरदर्शन appeared in the original)
+  pushIn: [29, 37.5],    // slow push-in on the close-up
+  zoomOut: [38, 48.5],   // zoom out to the eye logo (then a slow settle to the end)
+  titleIn: [46.8, 48.0], // title fades in under the logo (the tagline's moment)
+  subIn: [47.6, 48.8],
+  fadeOut: [61.4, 62.2],
+};
+window.T = T;
+window.AUDIO = { src: 'assets/dd-tune.m4a', start: 0 };
+// pipeline contract: contiguous pieces of ~10 s; the photo's bytes are folded into the keys that show it
+window.SEGMENTS = [
+  { id: '01-spiral', start: 0, end: 10, key: '01-spiral', still: 5 },
+  { id: '02-eye-forms', start: 10, end: 20, key: '02-eye-forms|assets/engaged.jpeg', still: 18.6 },
+  { id: '03-eye', start: 20, end: 30, key: '03-eye|assets/engaged.jpeg', still: 27 },
+  { id: '04-closeup', start: 30, end: 40, key: '04-closeup|assets/engaged.jpeg', still: 35 },
+  { id: '05-zoom-out', start: 40, end: 50, key: '05-zoom-out|assets/engaged.jpeg', still: 48.5 },
+  { id: '06-hold', start: 50, end: 62.2, key: '06-hold|assets/engaged.jpeg', still: 56 },
+];
+window.STYLE_DEPS = ['fx.js', 'player.js'];
+
+const W = 1920, H = 1080;
+const DPR = Math.max(1, window.devicePixelRatio || 1);
+const PARAMS = new URLSearchParams(location.search);
+const GL_SCALE = PARAMS.has('gl') ? parseFloat(PARAMS.get('gl')) : FX.DRAFT ? 0.5 : 1;
+const $ = (id) => document.getElementById(id);
+
+const PI = Math.PI;
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, u) => a + (b - a) * u;
+const ramp = (t, [a, b]) => clamp((t - a) / (b - a));
+const smooth = (u) => u * u * (3 - 2 * u);
+const easeOut = (u) => 1 - Math.pow(1 - u, 3);
+
+// Monotone cubic through keyframes [[t, v], ...]: smooth velocity, no overshoot, clamped at the ends.
+function track(keys) {
+  const n = keys.length, ts = keys.map((k) => k[0]), vs = keys.map((k) => k[1]);
+  const d = ts.slice(0, -1).map((t, i) => (vs[i + 1] - vs[i]) / (ts[i + 1] - t));
+  const m = ts.map((_, i) => (i === 0 ? 0 : i === n - 1 ? 0 : d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2));
+  for (let i = 0; i < n - 1; i++) {
+    if (d[i] === 0) { m[i] = m[i + 1] = 0; continue; }
+    const a = m[i] / d[i], b = m[i + 1] / d[i], h = a * a + b * b;
+    if (h > 9) { const k = 3 / Math.sqrt(h); m[i] = k * a * d[i]; m[i + 1] = k * b * d[i]; }
+  }
+  return (t) => {
+    if (t <= ts[0]) return vs[0];
+    if (t >= ts[n - 1]) return vs[n - 1];
+    let i = 0;
+    while (t > ts[i + 1]) i++;
+    const h = ts[i + 1] - ts[i], u = (t - ts[i]) / h, u2 = u * u, u3 = u2 * u;
+    return (2 * u3 - 3 * u2 + 1) * vs[i] + (u3 - 2 * u2 + u) * h * m[i] + (-2 * u3 + 3 * u2) * vs[i + 1] + (u3 - u2) * h * m[i + 1];
+  };
+}
+
+// ---------- shot 1: the three-arm spiral (units: 1 = the spiral's outer extent) ----------
+const S1 = {
+  // (each track has a key past the cut so its velocity is still live when the shot ends)
+  extent: track([[0, 450], [1.5, 520], [3, 600], [6, 860], [10, 1100], [15, 1450], [16.5, 1560]]),   // CSS px
+  spin: track([[0, 0], [5, 1.4], [10, 2.8], [15, 4.2], [16.5, 4.62]]),       // arm rotation (rad)
+  wind: track([[0, 7.0], [4, 8.5], [10, 14], [15, 18], [16.5, 19.2]]),      // how far the arms wind round
+  fur: track([[0, 0], [2.5, 0.004], [5, 0.015], [8, 0.028], [15, 0.036], [16.5, 0.038]]),  // streak length (units)
+  speckle: track([[0, 0], [2, 0.002], [6, 0.012], [10, 0.016], [15, 0.018], [16.5, 0.0185]]), // painted dots
+  cx: 990, cy: 530,
+};
+// ---------- shot 2: the eye (units: 1 = disc radius) ----------
+const S2 = {
+  scale: track([[15, 140], [17.5, 152], [19, 152], [20, 158], [21.5, 225], [23, 268], [24.5, 288], [25.5, 315],
+                [27, 335], [28.5, 372], [30, 425], [33, 490], [36, 525], [38, 530], [40, 480], [42, 375],
+                [44, 255], [45.5, 200], [47, 162], [48.5, 146], [50, 140], [62.2, 134]]),
+  cy: track([[15, 540], [23, 560], [27, 480], [33, 490], [40, 500], [44, 512], [46, 455], [47.5, 418], [50, 406], [62.2, 403]]),
+  twist: track([[15, 1.25], [18, 0.95], [20.5, 0.5], [23, 0.2], [25.5, 0]]),
+  // (the eye is symmetric under a half turn, so it settles at PI, which reads the same as 0)
+  rot: track([[15, 4.4], [17, 3.75], [19, 3.38], [21.5, 3.22], [24, 3.16], [26.5, PI], [30, PI], [38, PI + 0.28], [46, PI + 0.02], [50, PI]]),
+  tailW: track([[15, 0.4], [19, 0.34], [22, 0.27], [25, 0.22]]),
+  outer: track([[15, 1.1], [19, 1.15], [21.5, 0.95], [23, 0.82], [24.5, 0.86], [26.5, 1]]),
+  fur: track([[15, 0.45], [19, 0.4], [21.5, 0.32], [23.4, 0.22], [24.8, 0.12], [26.4, 0.05], [28, 0]]),
+};
+const discA = (t) => smooth(ramp(t, T.disc));     // disc opacity (its radius is always 1)
+
+// ---------- logo geometry (y up, disc radius 1) ----------
+const LOGO = { A: 3.5, B: 2.2, ring: 1.38 };
+// the upper black tail: a band that peels off the ring on the left, hugs it over the top and spirals out to a
+// hairline at the right edge (the lower tail is the same turned 180 degrees). Angles in degrees, y up.
+const TAIL = { from: 200, to: 14, r0: 1.2, bend: 2.6, w: 0.3 };
+
+// ======================= WebGL =======================
+const VS = `#version 300 es
+in vec2 aPos; void main() { gl_Position = vec4(aPos, 0.0, 1.0); }`;
+const FS = `#version 300 es
+precision highp float;
+out vec4 outColor;
+uniform vec2 uRes;          // GL canvas px
+uniform sampler2D uNoise;   // 16 x 1024 value noise, REPEAT + LINEAR (x = once round the centre)
+uniform int uShot;          // 1 = spiral, 2 = eye
+uniform vec2 uCenter;       // CSS px
+uniform float uScale;       // CSS px per unit
+uniform float uRot, uTwist, uFur, uDisc, uDrift;   // uDisc = disc opacity
+uniform vec3 uSpiral;       // shot 1: spin, wind, speckle
+uniform vec3 uSalmon;
+uniform float uBright, uPxPerCss;
+uniform vec4 uBug;          // x, y (CSS), scale, on
+uniform vec4 uLogo;         // A, B, ring, unused
+uniform vec4 uTail;         // from angle (rad), angular span (rad), r0, unused
+uniform float uTailBend;    // how late the tail leaves the ring
+uniform float uOuter;       // size of the outer eye relative to the disc (smaller while it is still a furry whirl)
+uniform float uHair;        // 0..1 strength of the dark hairs inside the fur
+uniform float uTailW;       // the tails' half-width (wider while the eye is still a whirl)
+const float PI = 3.14159265;
+const float TAIL_W = ${TAIL.w.toFixed(3)};
+const vec3 BLACK = vec3(0.032, 0.03, 0.026);
+const vec3 BUG_INK = vec3(0.949, 0.914, 0.882);   // #f2e9e1
+
+float ellipseF(vec2 q) {
+  vec2 ab = uLogo.xy;
+  float k = length(q / ab);
+  return k < 1e-4 ? ab.y : (1.0 - k) * length(q) / k;
+}
+float tailF(vec2 q, float tw, float k) {
+  float a = atan(q.y, q.x);
+  float u = mod(uTail.x - a, 2.0 * PI) / uTail.y;    // 0 at the ring, 1 at the tip (clockwise)
+  if (u > 1.0) return -1.0;
+  float re = k / length(vec2(cos(a), sin(a)) / uLogo.xy);   // the eye's rim at this angle
+  float rc = mix(uTail.z, re, pow(u, uTailBend));            // drifts from the ring out to the rim
+  float w = tw * (1.0 - u * u) * smoothstep(0.0, 0.12, u);
+  return w - abs(length(q) - rc);
+}
+// salmon > 0 > black, roughly in units of distance
+float logoF(vec2 q, float twist, float tw, float k) {
+  float r = length(q);
+  if (twist != 0.0) {
+    float a = twist * log(max(r, 1e-3) / uLogo.z);
+    float c = cos(a), s = sin(a);
+    q = mat2(c, s, -s, c) * q;
+  }
+  float black = max(uLogo.z - r, max(tailF(q, tw, k), tailF(-q, tw, k)));
+  return min(ellipseF(q / k) * k, -black);
+}
+// three arms that wind tighter towards the rim, so their tails run round the outside like the original's
+float gShade = 1.0;
+float spiralF(vec2 q) {
+  float r = max(length(q), 1e-4), th = atan(q.y, q.x);
+  float W = uSpiral.y;
+  float ph = 3.0 * (th - uSpiral.x) + W * (0.5 * r + r * r);
+  float grad = sqrt(9.0 / (r * r) + pow(W * (0.5 + 2.0 * r), 2.0));
+  float thr = mix(-0.1, 1.02, smoothstep(0.45, 1.0, r)) + smoothstep(0.2, 0.07, r) * 2.0;
+  gShade = 0.8 + 0.2 * sin(ph);          // each arm lit along one edge, like the painted original
+  return min((cos(ph) - thr) / grad, 1.0 - r);
+}
+float gHair = 0.0;
+float speckle(vec2 q, float ang) {       // roughly isotropic dots (same texel size around and along the radius)
+  float r = max(length(q), 1e-4), th = (atan(q.y, q.x) + ang) / (2.0 * PI);
+  return texture(uNoise, vec2(th * 8.0, log(r) * 0.02 + 0.5)).r - 0.5;
+}
+// tangential streaks: low frequency around the centre, high frequency along the radius
+float streaks(vec2 q, float ang) {
+  float r = max(length(q), 1e-4), th = (atan(q.y, q.x) + ang) / (2.0 * PI);
+  float lr = log(r);
+  float n1 = texture(uNoise, vec2(th + uDrift, lr * 0.045)).r;
+  float n2 = texture(uNoise, vec2(th * 2.0 - uDrift * 1.7, lr * 0.11 + 0.37)).r;
+  gHair = smoothstep(0.66, 0.86, n2);    // dark brush hairs inside the arms
+  return n1 * 0.62 + n2 * 0.38 - 0.5;
+}
+
+void main() {
+  vec2 css = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uPxPerCss;
+  vec2 q = (css - uCenter) / uScale;
+  q.y = -q.y;
+  float c = cos(uRot), s = sin(uRot);
+  q = mat2(c, -s, s, c) * q;
+  float r = length(q);
+  float f = uShot == 1 ? spiralF(q) : logoF(q, uTwist, uTailW, uOuter);
+  // fur combs the edges into streaks; it grows with the radius in shot 1 and spares the disc's clean edge
+  // the noise rides with the shapes (arm spin + winding in shot 1, the twist in shot 2), so the fur doesn't boil
+  float ang = uShot == 1 ? uSpiral.y * (0.5 * r + r * r) / 3.0 - uSpiral.x
+                         : uTwist * log(max(r, 1e-3) / uLogo.z);
+  if (uFur > 0.0) f += uFur * streaks(q, ang) * 2.0 * (uShot == 1 ? smoothstep(0.0, 0.45, r) : 1.0);
+  if (uSpiral.z > 0.0) f += uSpiral.z * speckle(q, ang) * 2.0;
+  // the spiral's centre is a polar singularity: keep it plain black
+  if (uShot == 1) f = mix(-1.0, f, smoothstep(0.02, 0.06, r));
+  float discM = 0.0;
+  if (uShot == 2) discM = uDisc;
+  float hair = gHair * uHair * (1.0 - discM * (1.0 - smoothstep(1.0, 1.04, r)));
+  if (uShot == 2) f = mix(f, max(f, 1.0 - r), uDisc);
+  float px = 1.0 / uScale;                 // one CSS px in units
+  float chroma = 1.6;
+  float fw = max(fwidth(f), 1e-6);
+  float aa = max(fw * 0.85, 0.7 * px);    // a touch of analogue softness
+  float g0 = 1.0 / (uScale * uPxPerCss);   // f per GL px across a clean edge
+  float dx = clamp(dFdx(f), -3.0 * g0, 3.0 * g0) * chroma * uPxPerCss;   // chroma: red left, blue right (~1.6 CSS px)
+  float m = smoothstep(-aa, aa, f);
+  float mr = smoothstep(-aa, aa, f + dx);
+  float mb = smoothstep(-aa, aa, f - dx);
+  vec3 col = mix(BLACK, uSalmon * gShade * (1.0 - 0.6 * hair), vec3(mr, m, mb));
+  // bloom: a soft red halo bleeding onto the black
+  float halo = exp(-max(-f, 0.0) * uScale / 26.0) * (1.0 - m);
+  col += vec3(0.55, 0.16, 0.09) * halo * 0.16;
+  // the corner bug: the same eye, small, in off-white like the DD NATIONAL bug (reads on black and on salmon)
+  if (uBug.w > 0.5) {
+    vec2 b = (css - uBug.xy) / uBug.z; b.y = -b.y;
+    if (abs(b.x) < uLogo.x + 0.5 && abs(b.y) < uLogo.y + 0.5) {
+      float fb = max(logoF(b, 0.0, TAIL_W, 1.0), 1.0 - length(b)) * uBug.z;      // CSS px
+      col = mix(col, BUG_INK, smoothstep(-0.6, 0.6, fb) * 0.8);
+    }
+  }
+  outColor = vec4(col * uBright, 1.0);
+}`;
+
+let gl, prog, U = {};
+function initGL() {
+  const cv = $('gl');
+  cv.width = Math.round(W * DPR * GL_SCALE);
+  cv.height = Math.round(H * DPR * GL_SCALE);
+  gl = cv.getContext('webgl2', { preserveDrawingBuffer: true, antialias: false, alpha: false });
+  if (!gl) throw new Error('WebGL2 is not available');
+  const sh = (type, src) => {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  };
+  prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS));
+  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'aPos');
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  for (const n of ['uRes', 'uNoise', 'uShot', 'uCenter', 'uScale', 'uRot', 'uTwist', 'uFur', 'uDisc', 'uDrift', 'uSpiral',
+    'uSalmon', 'uBright', 'uPxPerCss', 'uBug', 'uLogo', 'uTail', 'uTailBend', 'uOuter', 'uTailW', 'uHair']) U[n] = gl.getUniformLocation(prog, n);
+
+  // seeded value noise
+  const NW = 16, NH = 1024, r = FX.rng(1976), data = new Uint8Array(NW * NH);
+  for (let i = 0; i < data.length; i++) data[i] = Math.floor(r() * 256);
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, NW, NH, 0, gl.RED, gl.UNSIGNED_BYTE, data);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+
+  gl.viewport(0, 0, cv.width, cv.height);
+  gl.uniform2f(U.uRes, cv.width, cv.height);
+  gl.uniform1f(U.uPxPerCss, cv.width / W);
+  gl.uniform1i(U.uNoise, 0);
+  gl.uniform3f(U.uSalmon, ...SALMON);
+  gl.uniform4f(U.uLogo, LOGO.A, LOGO.B, LOGO.ring, 0);
+  gl.uniform4f(U.uTail, TAIL.from * PI / 180, (TAIL.from - TAIL.to) * PI / 180, TAIL.r0, 0);
+  gl.uniform1f(U.uTailBend, TAIL.bend);
+  gl.uniform4f(U.uBug, BUG.x, BUG.y, BUG.s, BUG_ON ? 1 : 0);
+}
+
+// ======================= scene state at time t (pure) =======================
+const BUG = { x: 172, y: 110, s: 15 };     // mini eye: centre (CSS px) and disc radius
+function state(t) {
+  const st = { bright: smooth(ramp(t, T.fadeIn)) * (1 - smooth(ramp(t, T.fadeOut))), salmon: SALMON };
+  // the faint analogue flicker of an old broadcast
+  st.bright *= 1 + 0.006 * Math.sin(2 * PI * 1.7 * t) + 0.004 * Math.sin(2 * PI * 0.53 * t + 1.3);
+  if (t < T.cut) {
+    Object.assign(st, { shot: 1, cx: S1.cx, cy: S1.cy, scale: S1.extent(t), rot: 0, twist: 0, disc: 0,
+      fur: S1.fur(t), spin: S1.spin(t), wind: S1.wind(t), drift: t * 0.004, tailW: 0, outer: 1,
+      speckle: S1.speckle(t), hair: clamp(S1.fur(t) / 0.036) * 0.6 });
+    return st;
+  }
+  const glitch = t < T.cut + T.glitch;
+  const tt = Math.max(t, T.cut + T.glitch);
+  Object.assign(st, {
+    shot: 2, cx: 960, cy: S2.cy(tt), scale: S2.scale(tt), rot: S2.rot(tt), twist: S2.twist(tt), fur: S2.fur(tt),
+    disc: discA(tt), tailW: S2.tailW(tt), outer: S2.outer(tt), speckle: 0, hair: clamp(S2.fur(tt) / 0.3), drift: -tt * 0.006, spin: 0, wind: 0,
+  });
+  if (glitch) {   // tape dropout between the two shots: a dim red ghost of the next shot, jolted sideways
+    st.salmon = [0.5, 0.05, 0.04];
+    st.bright *= 0.55;
+    st.cx += 70; st.cy += 24; st.scale *= 1.18;
+  }
+  return st;
+}
+
+function drawGL(st) {
+  gl.uniform1i(U.uShot, st.shot);
+  gl.uniform2f(U.uCenter, st.cx, st.cy);
+  gl.uniform1f(U.uScale, st.scale);
+  gl.uniform1f(U.uRot, st.rot);
+  gl.uniform1f(U.uTwist, st.twist);
+  gl.uniform1f(U.uFur, st.fur);
+  gl.uniform1f(U.uDisc, st.disc);
+  gl.uniform1f(U.uTailW, st.tailW);
+  gl.uniform1f(U.uOuter, st.outer);
+  gl.uniform1f(U.uHair, st.hair);
+  gl.uniform1f(U.uDrift, st.drift);
+  gl.uniform3f(U.uSpiral, st.spin, st.wind, st.speckle);
+  gl.uniform3f(U.uSalmon, ...st.salmon);
+  gl.uniform1f(U.uBright, st.bright);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+// ======================= photo in the disc =======================
+let photoCtx, photoNat, photoDuo;
+function preparePhoto(img) {
+  // crop the face square once, keeping native resolution
+  const { cx, cy, r } = PHOTO_CROP, n = 2 * r;
+  photoNat = document.createElement('canvas');
+  photoNat.width = photoNat.height = n;
+  const x = photoNat.getContext('2d');
+  x.drawImage(img, cx - r, cy - r, n, n, 0, 0, n, n);
+  // salmon duotone, with canvas compositing only (a file:// image taints the canvas, so no getImageData):
+  // grey -> lift the shadows to deep madder (screen) -> take the disc's hue (color)
+  photoDuo = document.createElement('canvas');
+  photoDuo.width = photoDuo.height = n;
+  const dx = photoDuo.getContext('2d');
+  dx.filter = 'grayscale(1) contrast(1.15) brightness(1.08)';
+  dx.drawImage(photoNat, 0, 0);
+  dx.filter = 'none';
+  dx.globalCompositeOperation = 'screen';
+  dx.fillStyle = '#6e2416';
+  dx.fillRect(0, 0, n, n);
+  dx.globalCompositeOperation = 'color';
+  dx.fillStyle = '#eb7a5e';
+  dx.fillRect(0, 0, n, n);
+  dx.globalCompositeOperation = 'source-over';
+  const cv = $('photo');
+  cv.width = W * DPR; cv.height = H * DPR;
+  photoCtx = cv.getContext('2d');
+}
+function drawPhoto(t, st) {
+  const x = photoCtx;
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  x.clearRect(0, 0, x.canvas.width, x.canvas.height);
+  const show = smooth(ramp(t, T.photoIn)), nat = smooth(ramp(t, T.natural));
+  if (st.shot !== 2 || show <= 0) return;
+  const rr = st.scale + 0.4;
+  x.setTransform(DPR, 0, 0, DPR, 0, 0);
+  x.save();
+  x.beginPath();
+  x.arc(st.cx, st.cy, rr, 0, Math.PI * 2);
+  x.clip();
+  x.imageSmoothingEnabled = true;
+  x.imageSmoothingQuality = 'high';
+  const draw = (src, a) => { a = Math.min(1, a); if (a > 0) { x.globalAlpha = a; x.drawImage(src, st.cx - rr, st.cy - rr, 2 * rr, 2 * rr); } };
+  draw(photoDuo, show * (1 - nat) * st.bright);
+  draw(photoNat, nat * st.bright);
+  // a breath of salmon warmth so the natural photo still belongs to the disc
+  x.globalAlpha = Math.min(1, nat * 0.1 * st.bright);
+  x.fillStyle = '#eb7a5e';
+  x.globalCompositeOperation = 'soft-light';
+  x.fillRect(st.cx - rr, st.cy - rr, 2 * rr, 2 * rr);
+  x.globalCompositeOperation = 'source-over';
+  // a soft inner shadow seats the photo inside the black ring
+  const g = x.createRadialGradient(st.cx, st.cy, rr * 0.82, st.cx, st.cy, rr);
+  g.addColorStop(0, 'rgba(20,6,4,0)');
+  g.addColorStop(1, `rgba(20,6,4,${0.35 * show})`);
+  x.globalAlpha = 1;
+  x.fillStyle = g;
+  x.fillRect(st.cx - rr, st.cy - rr, 2 * rr, 2 * rr);
+  x.restore();
+}
+
+// ======================= title, bug, TV overlay =======================
+function drawText(t, st) {
+  const title = $('title');
+  const a = smooth(ramp(t, T.titleIn)), b = smooth(ramp(t, T.subIn));
+  title.style.opacity = a > 0 ? 1 : 0;
+  if (a > 0) {
+    // sits under the logo and rides its last bit of zoom-out
+    const k = Math.sqrt(st.scale / 136);
+    const top = Math.min(st.cy + LOGO.B * st.scale + 52 * k, 790);   // never pushed out of title-safe
+    title.style.top = `${top}px`;
+    title.style.transform = `scale(${k})`;
+    title.firstElementChild.style.opacity = a * st.bright;
+    title.lastElementChild.style.opacity = b * st.bright;
+  }
+  const bt = $('bugText');
+  if (BUG_ON) bt.style.opacity = 0.8 * smooth(ramp(t, T.fadeIn)) * (1 - smooth(ramp(t, T.fadeOut)));
+}
+
+function buildTV() {
+  const cv = $('tv');
+  cv.width = W * DPR; cv.height = H * DPR;
+  const x = cv.getContext('2d');
+  x.scale(DPR, DPR);
+  // very faint scanlines: a darker line every 4 CSS px (8 px at 4K)
+  x.fillStyle = 'rgba(0,0,0,0.075)';
+  for (let y = 0; y < H; y += 4) x.fillRect(0, y + 2, W, 1.6);
+  // tube vignette, warm at the edges
+  const g = x.createRadialGradient(W / 2, H / 2, H * 0.42, W / 2, H / 2, H * 1.05);
+  g.addColorStop(0, 'rgba(30,14,6,0)');
+  g.addColorStop(1, 'rgba(24,10,4,0.55)');
+  x.fillStyle = g;
+  x.fillRect(0, 0, W, H);
+}
+
+// ======================= frame =======================
+let drawGrain = () => {};
+function drawFrame(t) {
+  t = clamp(t, 0, T.end);
+  const st = state(t);
+  drawGL(st);
+  drawPhoto(t, st);
+  drawText(t, st);
+  drawGrain(t);
+}
+
+function nextPaint() {
+  return new Promise((res) => {
+    let done = false;
+    const finish = () => { if (!done) { done = true; res(); } };
+    requestAnimationFrame(() => requestAnimationFrame(finish));
+    setTimeout(finish, 250);
+  });
+}
+window.seek = (t) => { drawFrame(t); return nextPaint(); };
+
+async function boot() {
+  $('title').firstElementChild.textContent = TITLE_HI;
+  $('title').lastElementChild.textContent = TITLE_EN;
+  const bt = $('bugText');
+  bt.textContent = BUG_LABEL;
+  bt.style.display = BUG_ON ? 'block' : 'none';
+  bt.style.width = '240px';
+  bt.style.left = `${BUG.x - 120}px`;
+  bt.style.top = `${BUG.y + LOGO.B * BUG.s + 12}px`;
+
+  await Promise.all(['700 112px Hind', '500 30px Hind', '600 22px Hind'].map((f) => document.fonts.load(f, TITLE_HI + TITLE_EN)));
+  await document.fonts.ready;
+  const img = new Image();
+  img.src = PHOTO;
+  await img.decode();
+  preparePhoto(img);
+  initGL();
+  buildTV();
+  drawGrain = FX.grain($('grain'), W, H, DPR);
+  drawFrame(0);
+  gl.finish();
+
+  if (PARAMS.has('render')) { window.READY = true; return; }
+  const fit = () => {
+    const s = Math.min(innerWidth / W, innerHeight / H);
+    $('stage').style.transform = `translate(${(innerWidth - W * s) / 2}px, ${(innerHeight - H * s) / 2}px) scale(${s})`;
+  };
+  fit();
+  addEventListener('resize', fit);
+  startPlayer({ end: T.end, drawFrame, audioSrc: 'assets/dd-tune.m4a' });
+}
+boot().catch((e) => { console.error(`dd.html boot failed: ${e.message}`); });
+</script>
+</body>
+</html>

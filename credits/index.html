@@ -1,0 +1,703 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wedding Credits</title>
+<!--
+  Opening-credits sample. Every visual is a pure function of time: seek(t) draws the frame at t seconds,
+  so render.mjs can step through it frame by frame. Edit timings in T and wording in the HTML below.
+  Open this file in a browser for a live preview (click for music); add ?t=4.5 to freeze on one moment.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Oswald:wght@500;700&family=Special+Elite&family=Tiro+Devanagari+Hindi&display=block" rel="stylesheet">
+<style>
+  :root { --ink: #1b1b1b; --pen: #1f2c6e; --stamp: #5b2a8c; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: #000;
+           overflow: hidden; transform-origin: 0 0; }
+  .scene { position: absolute; inset: 0; opacity: 0; }
+  canvas.full { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+
+  /* ---------- 1. certificate ---------- */
+  #certMove { position: absolute; inset: 0; transform-origin: 50% 50%; }
+  #cert .frame { position: absolute; inset: 26px 30px; border: 3px solid #1c1c1c; padding: 22px;
+                 background-color: #f1ece0; background-repeat: repeat; }
+  #cert .paper { position: relative; width: 100%; height: 100%; border: 2.5px solid #1c1c1c;
+                 background: #f4efe4; padding: 22px 80px 0; color: var(--ink);
+                 font-family: 'Tiro Devanagari Hindi', serif; overflow: hidden; }
+  #cert .tex { position: absolute; inset: 0; background-size: 100% 100%; mix-blend-mode: multiply;
+               pointer-events: none; }
+  .topline { display: flex; justify-content: space-between; font-size: 21px; }
+  .hdr1 { text-align: center; font-size: 29px; margin-top: 2px; }
+  .hdr2 { text-align: center; font-size: 50px; line-height: 1.15; -webkit-text-stroke: .7px var(--ink); }
+  .hdr3 { text-align: center; font-size: 20px; letter-spacing: .03em; }
+  .rule { border-top: 2px solid #1c1c1c; margin: 16px 0 18px; }
+  .grid { display: grid; grid-template-columns: 1fr 420px; gap: 40px; align-items: center; }
+  .f { display: flex; align-items: baseline; gap: 18px; font-size: 26px; padding: 11px 0 8px;
+       border-bottom: 1.5px dotted #666; }
+  .f b { font-weight: 400; min-width: 370px; }
+  .f i { font-style: normal; font-family: 'Special Elite', monospace; color: var(--pen); font-size: 30px; }
+  .rating { text-align: center; }
+  .ratebox { display: inline-block; border: 5px solid #1c1c1c; padding: 4px 34px 0; line-height: .98; }
+  .ratebox .hi { font-size: 100px; -webkit-text-stroke: 1.6px #1c1c1c; }
+  .ratebox .en { font-family: 'Oswald', sans-serif; font-weight: 700; font-size: 132px; }
+  .ratecap { font-size: 21px; margin-top: 10px; letter-spacing: .06em; line-height: 1.35; }
+  .body { font-size: 24px; line-height: 1.5; margin-top: 30px; text-align: justify; }
+  .body.en { font-family: 'Cormorant Garamond', serif; font-weight: 600; font-size: 28px; line-height: 1.32;
+             margin-top: 8px; }
+  .foot { position: absolute; left: 80px; right: 80px; bottom: 26px; display: flex;
+          justify-content: space-between; align-items: flex-end; font-size: 22px; line-height: 1.5; }
+  .foot i { font-style: normal; font-family: 'Special Elite', monospace; color: var(--pen); font-size: 25px; }
+  .sig { text-align: center; font-size: 21px; line-height: 1.35; }
+  .sig svg { width: 320px; height: 96px; display: block; margin: 0 auto -6px; overflow: visible; }
+  .sig img { display: none; height: 112px; max-width: 320px; margin: 0 auto -4px; mix-blend-mode: multiply;
+             object-fit: contain; }
+  .sig.has-img svg { display: none; }
+  .sig.has-img img { display: block; }
+  .warn { margin: 20px auto 0; width: max-content; border: 3px solid #1c1c1c; padding: 6px 30px 4px;
+          text-align: center; line-height: 1.3; font-size: 29px; letter-spacing: .02em; -webkit-text-stroke: .9px var(--ink); }
+  .warn .en { font-family: 'Oswald', sans-serif; font-weight: 700; letter-spacing: .05em; -webkit-text-stroke: 0; }
+  #stamp { position: absolute; right: 356px; bottom: 46px; width: 210px; height: 210px; color: var(--stamp);
+           opacity: 0; mix-blend-mode: multiply; -webkit-mask-size: 100% 100%; mask-size: 100% 100%; }
+
+  /* ---------- 2. production logo (Rajshri style) ---------- */
+  #ringSvg { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: visible; }
+  #ringSvg text { font-family: 'Cinzel', serif; fill: #fbf8f1; text-rendering: geometricPrecision; }
+  #ringSvg .ln { fill: none; stroke: #fbf8f1; stroke-linecap: butt; stroke-dasharray: 1 1; }
+
+  #grain { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; mix-blend-mode: overlay;
+           opacity: .11; pointer-events: none; }
+  #hint { position: fixed; left: 16px; bottom: 12px; color: #777; font: 13px system-ui, sans-serif; }
+</style>
+</head>
+<body>
+<div id="stage">
+
+  <!-- 1. Censor-style certificate -->
+  <div class="scene" id="cert"><div id="certMove">
+    <div class="frame" id="frame">
+      <div class="paper">
+        <div class="tex" id="paperTex"></div>
+        <div class="topline"><span>प्रपत्र VI / FORM VI</span><span>नियम ७ (फेरे) देखिए / See Rule 7 (Pheras)</span></div>
+        <div class="hdr1">ख़ानदान सरकार / GOVERNMENT OF THE KHANDAAN</div>
+        <div class="hdr2">केन्द्रीय शादी प्रमाणन बोर्ड / CENTRAL BOARD OF SHAADI CERTIFICATION</div>
+        <div class="hdr3">यह प्रमाणपत्र केवल डांस फ़्लोर पर प्रदर्शन के लिए वैध है &nbsp;·&nbsp; THIS CERTIFICATE IS VALID FOR DANCE-FLOOR RELEASE ONLY</div>
+        <div class="rule"></div>
+        <div class="grid">
+          <div class="fields">
+            <div class="f"><b>प्रमाणपत्र सं. / Certificate No.</b><i>SHAADI/GOA/0112/2026</i></div>
+            <div class="f"><b>फ़िल्म का नाम / Title of Film</b><i>HRISHIKESH WEDS NANDITA</i></div>
+            <div class="f"><b>भाषा / Language</b><i>Marwari · Hindi · Hinglish</i></div>
+            <div class="f"><b>अवधि / Length</b><i>2 days · 7 events</i></div>
+            <div class="f"><b>प्रदर्शन तिथि / Release</b><i>1 – 2 December 2026</i></div>
+            <div class="f"><b>प्रदर्शन स्थल / Theatre</b><i>La Cabana, Goa</i></div>
+          </div>
+          <div class="rating">
+            <div class="ratebox"><div class="hi">अं/आं</div><div class="en">U/A</div></div>
+            <div class="ratecap">अंकल-आंटियों का मार्गदर्शन<br>UNCLES-AUNTIES GUIDANCE</div>
+          </div>
+        </div>
+        <div class="body">प्रमाणित किया जाता है कि इस फ़िल्म की जाँच बुआओं, फूफाओं, काकाओं, काकियों, चाचाओं, चाचियों, मामाओं, मामियों, मौसियों और मौसाओं की समिति द्वारा की गई है, और यह <span style="white-space:nowrap">अंकल-आंटियों</span> के मार्गदर्शन में निर्बाध नाच-गाने के लिए उपयुक्त है।</div>
+        <div class="body en">Certified that this film has been examined by the Committee of Buas, Fufas, Kakas, Kakis, Chachas, Chachis, Mamas, Mamis, Mausis &amp; Mausas, and is fit for unrestricted dancing under Uncles-Aunties guidance.</div>
+        <div class="warn">वैधानिक चेतावनी: ‘नाचना अनिवार्य है’<br><span class="en">STATUTORY WARNING: ‘DANCING IS MANDATORY’</span></div>
+        <div class="foot">
+          <div>दिनांक / Date: <i>01-12-2026</i><br>स्थान / Place: <i>Goa</i></div>
+          <div class="sig">
+            <svg viewBox="0 0 320 96"><path id="sigPath" fill="none" stroke="#1f2c6e" stroke-width="3.2"
+              stroke-linecap="round" stroke-linejoin="round"
+              d="M18 70 C 28 30, 52 8, 58 30 C 64 52, 40 86, 34 70 C 30 58, 70 40, 86 46 C 100 52, 92 76, 104 70
+                 C 118 62, 120 34, 132 36 C 142 38, 136 72, 150 66 C 166 58, 170 30, 186 34 C 200 38, 192 66, 208 62
+                 C 226 56, 236 40, 252 44 C 266 48, 258 64, 272 58 L 306 40 M 120 82 C 170 74, 230 72, 296 70"/></svg>
+            <img id="sigImg" alt="">
+            अध्यक्ष / Chairman<br>The Khandaan Committee
+          </div>
+        </div>
+        <div id="stamp">
+          <svg viewBox="0 0 250 250" width="250" height="250">
+            <defs><path id="circ" d="M125,125 m-92,0 a92,92 0 1,1 184,0 a92,92 0 1,1 -184,0"/></defs>
+            <circle cx="125" cy="125" r="119" fill="none" stroke="currentColor" stroke-width="6"/>
+            <circle cx="125" cy="125" r="112" fill="none" stroke="currentColor" stroke-width="1.5"/>
+            <circle cx="125" cy="125" r="70" fill="none" stroke="currentColor" stroke-width="3"/>
+            <text font-family="Oswald" font-weight="500" font-size="20" fill="currentColor">
+              <textPath href="#circ" textLength="572" lengthAdjust="spacing">CENTRAL BOARD OF SHAADI CERTIFICATION • GOA •</textPath></text>
+            <text x="125" y="120" text-anchor="middle" font-family="Tiro Devanagari Hindi" font-size="25" fill="currentColor">शुभ विवाह</text>
+            <text x="125" y="152" text-anchor="middle" font-family="Oswald" font-weight="700" font-size="25" letter-spacing="3" fill="currentColor">PASSED</text>
+          </svg>
+        </div>
+      </div>
+    </div>
+  </div><canvas class="full" id="filmCv"></canvas></div>
+
+  <!-- 2. Production logo, Rajshri style: Saraswati painting (canvas) + live SVG ring of type -->
+  <div class="scene" id="raj">
+    <canvas class="full" id="rajCv"></canvas>
+    <svg id="ringSvg" viewBox="0 0 1920 1080"></svg>
+  </div>
+
+  <canvas id="grain"></canvas>
+</div>
+<div id="hint"></div>
+<!-- keys the white type and lines out of a painting that has the logo's ring baked in (see eraseBakedRing) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="whiteKey" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%">
+    <feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 .5 .5 0 0" result="lum"/>
+    <feGaussianBlur id="keyBlur" in="lum" stdDeviation="2" result="avg"/>
+    <!-- alpha = 8 (lum - white) + 5 (lum - local average): bright, or much brighter than its surroundings -->
+    <feComposite id="keyMix" in="lum" in2="avg" operator="arithmetic" k2="13" k3="-5" k4="-5.8"/>
+    <feMorphology id="keyDilate" operator="dilate" radius="2"/>
+  </filter>
+</svg>
+
+<script src="fx.js"></script>
+<script src="player.js"></script>
+<script>
+// ---------- production logo: wording and artwork ----------
+const RAJ_TOP = 'RAJSHRI';          // across the top arc of the ring
+const RAJ_BOTTOM = 'PRODUCTIONS';   // across the bottom arc
+// The painting. `anchor` = the point of the painting (fractions of its width and height) the ring centres on.
+// fit 'height': the whole painting fits the frame height, sharp and centred (moved down shiftY px for headroom over
+// the ring; its top edge is feathered), and a blurred copy fills the sides;
+// both are graded toward a misty blue-violet night (see buildPlate). fit 'cover': cover-fit to the frame.
+// `ring`: ring radii and type size in frame px (1920x1080). If a painting has a ring baked in, set eraseRing like
+// ART_FALLBACK's (cx, cy as fractions of width and height; rIn, rOut as fractions of height).
+// 860x1456 portrait (daylight lotus lake): ring centred on her necklace, face and crown inside the inner circle
+const ART = {
+  src: 'assets/saraswati.webp', fit: 'height', shiftY: 56, anchor: [418 / 860, 545 / 1456], eraseRing: null,
+  figure: [140 / 860, 250 / 1456, 790 / 860, 1250 / 1456],   // her bounding box (light grade inside)
+  ring: { rIn: 245, rOut: 365, size: 116 },
+};
+// 480x204 still of the real logo: far too small for 4K, and its own ring is painted out at boot
+const ART_FALLBACK = {
+  src: 'assets/saraswati-ref.webp', fit: 'cover', anchor: [238.5 / 480, 101.5 / 204],
+  eraseRing: { cx: 238.5 / 480, cy: 101.5 / 204, rIn: 50.5 / 204, rOut: 76 / 204, white: 186 },
+  ring: { rIn: 267, rOut: 402, size: 130 },
+};
+// ring type and motion; rIn, rOut and size are replaced by the loaded painting's `ring`
+const RING = { ...ART.ring, weight: 700, topSpan: 170, bottomSpan: 166, trackFrom: 1.1, settleDeg: 3 };
+
+// ---------- timeline (seconds) ----------
+const T = {
+  end: 16.15,   // Rajshri fade-out + 0.3 s of black ("presents" now opens roll.html)
+  // certificate: 10 s on an old projector (time to read it), stamp lands as the punchline
+  certIn: [0.02, 0.3], stamp: 6.2, sig: [6.7, 7.6], certOut: [9.5, 10.0],
+  // production logo: black -> mist -> painting resolves (slow push-in), ring draws on and the letters track in
+  rajIn: [10.3, 11.3], artIn: [10.55, 12.1], mist: [10.8, 12.9], ringDraw: [11.2, 12.6], letters: [11.3, 13.3],
+  glow: 13.05, ringSettle: 13.6, rajOut: [15.2, 15.85],
+};
+window.T = T;
+// pipeline contract: pieces that start and end on black, rendered and cached separately
+window.SEGMENTS = [
+  { id: 'certificate', start: 0, end: 10.15, key: 'certificate', still: 8.0 },
+  { id: 'rajshri', start: 10.15, end: T.end, key: `rajshri ${ART.src} ${ART_FALLBACK.src}`, still: 13.6 },
+];
+window.STYLE_DEPS = ['fx.js', 'player.js'];
+
+const W = 1920, H = 1080;
+const DPR = Math.max(1, window.devicePixelRatio || 1);
+const $ = (id) => document.getElementById(id);
+
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, u) => a + (b - a) * u;
+const ramp = (t, a, b) => clamp((t - a) / (b - a));
+const smooth = (u) => u * u * (3 - 2 * u);
+const easeOut = (u) => 1 - Math.pow(1 - u, 3);
+const easeInOut = (u) => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
+const fade = (t, [a, b], [c, d]) => smooth(ramp(t, a, b)) * (1 - smooth(ramp(t, c, d)));
+
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function valueNoise(seed) {
+  const r = rng(seed), perm = new Uint8Array(512), v = new Float32Array(256);
+  const p = [...Array(256).keys()];
+  for (let i = 255; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; }
+  for (let i = 0; i < 512; i++) perm[i] = p[i & 255];
+  for (let i = 0; i < 256; i++) v[i] = r();
+  return (x, y) => {
+    const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+    const u = xf * xf * (3 - 2 * xf), w = yf * yf * (3 - 2 * yf);
+    const X = xi & 255, Y = yi & 255;
+    return lerp(lerp(v[perm[perm[X] + Y]], v[perm[perm[X + 1] + Y]], u),
+                lerp(v[perm[perm[X] + Y + 1]], v[perm[perm[X + 1] + Y + 1]], u), w);
+  };
+}
+function fbm(noise, x, y, oct) {
+  let s = 0, amp = 0.5, f = 1, norm = 0;
+  for (let o = 0; o < oct; o++) { s += amp * noise(x * f, y * f); norm += amp; amp *= 0.5; f *= 2.03; }
+  return s / norm;
+}
+function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+
+// ---------- textures (built once) ----------
+function paperTexture() {
+  const w = Math.round(1860 * DPR), h = Math.round(1030 * DPR), k = w / 960, c = canvas(w, h), ctx = c.getContext('2d'), img = ctx.createImageData(w, h);
+  const n1 = valueNoise(11), n2 = valueNoise(12);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const blotch = fbm(n1, x / (120 * k), y / (120 * k), 4), fibre = fbm(n2, x / (1.6 * DPR), y / (26 * DPR), 2);
+    const edge = Math.min(x, y, w - x, h - y) / (140 * k);
+    const shade = 1 - 0.07 * smooth(clamp((blotch - 0.45) * 3)) - 0.02 * fibre - 0.10 * (1 - smooth(clamp(edge)));
+    const i = (y * w + x) * 4;
+    img.data[i] = 255 * shade; img.data[i + 1] = 250 * shade; img.data[i + 2] = 238 * shade; img.data[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  return c.toDataURL();
+}
+function stampMask() {
+  const w = Math.round(250 * DPR), h = w, c = canvas(w, h), ctx = c.getContext('2d'), img = ctx.createImageData(w, h);
+  const n = valueNoise(21), m = valueNoise(22);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const a = fbm(n, x / (9 * DPR), y / (9 * DPR), 3) * 0.7 + fbm(m, x / (40 * DPR), y / (40 * DPR), 2) * 0.5;
+    const i = (y * w + x) * 4;
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = 0;
+    img.data[i + 3] = 255 * smooth(clamp((a - 0.33) * 6));
+  }
+  ctx.putImageData(img, 0, 0);
+  return c.toDataURL();
+}
+function borderTile() {
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='26' height='26'>
+    <rect width='26' height='26' fill='#f1ece0'/>
+    <path d='M13 3 L23 13 L13 23 L3 13Z' fill='none' stroke='#1c1c1c' stroke-width='1.7'/>
+    <circle cx='13' cy='13' r='2.6' fill='#1c1c1c'/>
+    <circle cx='0' cy='0' r='2.2' fill='#1c1c1c'/><circle cx='26' cy='0' r='2.2' fill='#1c1c1c'/>
+    <circle cx='0' cy='26' r='2.2' fill='#1c1c1c'/><circle cx='26' cy='26' r='2.2' fill='#1c1c1c'/></svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+}
+// ---------- 2. production logo: Rajshri style ----------
+let art = null, AR = null;           // the painting (image, or canvas with the baked ring painted out) and its rect
+const RC = { x: W / 2, y: H / 2 };   // ring centre: where the painting's anchor lands after cover-fit
+let mistTex, sparkSprite, ringG, ringLines = [], ringRows = [];
+const sparks = [];
+
+// The reference still has the logo's own ring baked in. Paint it out (refill the white type and lines in the ring
+// band from the surrounding colours) so the live ring isn't doubled. `white`: (G+B)/2 above which a pixel counts as type
+// (a pixel much brighter than its surroundings counts too, so thin lines over the pink lotus are caught).
+function eraseBakedRing(img, e) {
+  // GPU only (no getImageData), because a file:// image taints the canvas
+  const w = img.naturalWidth, h = img.naturalHeight, cx = e.cx * w, cy = e.cy * h, pad = 0.035 * h;
+  // 1. mask: bright, unsaturated pixels (white type and lines), dilated, inside the ring band only
+  $('keyMix').setAttribute('k4', (-8 * e.white / 255).toFixed(4));
+  $('keyBlur').setAttribute('stdDeviation', (0.01 * h).toFixed(2));
+  $('keyDilate').setAttribute('radius', Math.max(1, Math.round(0.015 * h)));
+  const mask = canvas(w, h), mc = mask.getContext('2d');
+  mc.filter = 'url(#whiteKey)';
+  mc.drawImage(img, 0, 0);
+  mc.filter = 'none';
+  mc.globalCompositeOperation = 'destination-in';
+  mc.beginPath();
+  mc.arc(cx, cy, e.rOut * h + pad, 0, 2 * Math.PI);
+  mc.arc(cx, cy, Math.max(0, e.rIn * h - pad), 0, 2 * Math.PI, true);
+  mc.fill();
+  // 2. the painting with those pixels cut out
+  const base = canvas(w, h), bc = base.getContext('2d');
+  bc.drawImage(img, 0, 0);
+  bc.globalCompositeOperation = 'destination-out';
+  bc.drawImage(mask, 0, 0);
+  // 3. push-pull fill: halve down to a few px (the canvas averages premultiplied colour, so the holes don't pull
+  //    in black), then on the way back up paint each coarser level behind the finer one
+  const levels = [base];
+  while (levels.at(-1).height > 6) {
+    const p = levels.at(-1), c = canvas(Math.max(1, Math.ceil(p.width / 2)), Math.ceil(p.height / 2));
+    c.getContext('2d').drawImage(p, 0, 0, c.width, c.height);
+    levels.push(c);
+  }
+  const top = levels.at(-1), tc = top.getContext('2d'), tmp = canvas(top.width, top.height), tm = tmp.getContext('2d');
+  for (let i = 0; i < 10; i++) {   // stack the coarsest level on itself until opaque (keeps its colours)
+    tm.clearRect(0, 0, tmp.width, tmp.height);
+    tm.drawImage(top, 0, 0);
+    tc.drawImage(tmp, 0, 0);
+  }
+  for (let i = levels.length - 2; i >= 0; i--) {
+    const c = levels[i], cc = c.getContext('2d');
+    cc.globalCompositeOperation = 'destination-over';
+    cc.drawImage(levels[i + 1], 0, 0, c.width, c.height);
+    cc.globalCompositeOperation = 'source-over';
+  }
+  return base;
+}
+
+// The 'height' fit: the painting at full frame height (sharp) over a blurred, cover-fit copy filling the sides, all
+// graded toward the Rajshri reference's misty blue-violet night: the surroundings strongly, the figure (cfg.figure,
+// an ellipse around it) lightly, so she keeps her colours. Built once as a frame-sized plate that drawRaj only scales.
+// Canvas filters and compositing only: no pixel reads, which a file:// image would block.
+function buildPlate(img, cfg, R) {
+  const iw = img.naturalWidth, ih = img.naturalHeight;
+  const layer = () => { const c = canvas(W * DPR, H * DPR), x = c.getContext('2d'); x.setTransform(DPR, 0, 0, DPR, 0, 0); x.imageSmoothingQuality = 'high'; return [c, x]; };
+  const night = (ctx, w, h, k = 1) => {   // blue-violet hue at the same luminance, then a cool darkening, darker at the top
+    ctx.save();
+    ctx.globalCompositeOperation = 'color';
+    ctx.fillStyle = `rgba(92,96,178,${0.75 * k})`;
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = 'multiply';
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, `rgb(${lerp(255, 62, k)},${lerp(255, 66, k)},${lerp(255, 118, k)})`);
+    g.addColorStop(0.5, `rgb(${lerp(255, 120, k)},${lerp(255, 124, k)},${lerp(255, 182, k)})`);
+    g.addColorStop(1, `rgb(${lerp(255, 84, k)},${lerp(255, 88, k)},${lerp(255, 140, k)})`);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  };
+
+  // sides: cover-fit copy, blurred at a fixed small size (so the look doesn't depend on the render scale), graded hard
+  const bw = 480, bh = 270, bg = canvas(bw, bh), b = bg.getContext('2d');
+  const bs = Math.max(bw / iw, bh / ih) * 1.15;
+  b.filter = 'blur(9px) saturate(0.7)';
+  b.drawImage(img, (bw - iw * bs) / 2, (bh - ih * bs) * cfg.anchor[1], iw * bs, ih * bs);
+  b.filter = 'none';
+  night(b, bw, bh);
+  b.globalCompositeOperation = 'multiply';
+  b.fillStyle = 'rgb(150,150,170)';
+  b.fillRect(0, 0, bw, bh);
+
+  // centre: the painting, graded hard everywhere ...
+  const [strip, s] = layer();
+  s.drawImage(img, R.x, R.y, R.w, R.h);
+  night(s, W, H);
+  // ... and lightly inside an ellipse around the figure
+  const [fig, f] = layer();
+  f.drawImage(img, R.x, R.y, R.w, R.h);
+  night(f, W, H, 0.22);
+  const [fx0, fy0, fx1, fy1] = cfg.figure, ex = R.x + (fx0 + fx1) / 2 * R.w, ey = R.y + (fy0 + fy1) / 2 * R.h;
+  const rx = (fx1 - fx0) / 2 * R.w * 1.08, ry = (fy1 - fy0) / 2 * R.h * 1.08;
+  f.globalCompositeOperation = 'destination-in';
+  f.translate(ex, ey); f.scale(rx / ry, 1);
+  const eg = f.createRadialGradient(0, 0, 0, 0, 0, ry);
+  eg.addColorStop(0, 'rgba(0,0,0,1)'); eg.addColorStop(0.6, 'rgba(0,0,0,1)'); eg.addColorStop(1, 'rgba(0,0,0,0)');
+  f.fillStyle = eg;
+  f.fillRect(-W * 2, -H, W * 4, H * 2);
+  s.drawImage(fig, 0, 0, W, H);
+  // feather the strip's left and right edges into the blurred sides
+  const F = Math.min(160, R.w * 0.2), hg = s.createLinearGradient(R.x, 0, R.x + R.w, 0);
+  hg.addColorStop(0, 'rgba(0,0,0,0)'); hg.addColorStop(F / R.w, 'rgba(0,0,0,1)');
+  hg.addColorStop(1 - F / R.w, 'rgba(0,0,0,1)'); hg.addColorStop(1, 'rgba(0,0,0,0)');
+  s.globalCompositeOperation = 'destination-in';
+  s.fillStyle = hg;
+  s.fillRect(0, 0, W, H);
+  if (R.y > 0) {   // and its top edge, when it has been moved down
+    const vg = s.createLinearGradient(0, R.y, 0, R.y + 150);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,1)');
+    s.fillStyle = vg;
+    s.fillRect(0, 0, W, H);
+  }
+
+  const [plate, p] = layer();
+  p.drawImage(bg, 0, 0, W, H);
+  p.drawImage(strip, 0, 0, W, H);
+  return plate;
+}
+
+async function loadArt() {
+  const load = async (src) => { const i = new Image(); i.src = src; try { await i.decode(); return i; } catch { return null; } };
+  let cfg = ART, img = await load(ART.src);
+  if (!img) {
+    cfg = ART_FALLBACK;
+    img = await load(cfg.src);
+    console.error(`credits: no credits/${ART.src}; using the ${img ? `${img.naturalWidth}x${img.naturalHeight}` : 'MISSING'} `
+      + `reference still credits/${cfg.src}, which is far too low-res for a 4K screen. Drop a high-res painting at credits/${ART.src}.`);
+    if (!img) return;
+  } else if (img.naturalHeight < 1350) {
+    console.warn(`credits: ${ART.src} is only ${img.naturalWidth}x${img.naturalHeight}; 1440+ px tall looks best at 4K`);
+  }
+  Object.assign(RING, cfg.ring);
+  if (cfg.fit === 'height') {
+    const w = img.naturalWidth * H / img.naturalHeight, x = (W - w) / 2;
+    art = buildPlate(img, cfg, { x, y: cfg.shiftY ?? 0, w, h: H });
+    AR = { x: 0, y: 0, w: W, h: H };
+    RC.x = x + cfg.anchor[0] * w;
+    RC.y = (cfg.shiftY ?? 0) + cfg.anchor[1] * H;
+    return;
+  }
+  art = cfg.eraseRing ? eraseBakedRing(img, cfg.eraseRing) : img;
+  const w = img.naturalWidth, h = img.naturalHeight, s = Math.max(W / w, H / h), dw = w * s, dh = h * s;
+  const x = clamp(W / 2 - cfg.anchor[0] * dw, W - dw, 0), y = clamp(H / 2 - cfg.anchor[1] * dh, H - dh, 0);
+  AR = { x, y, w: dw, h: dh };
+  RC.x = x + cfg.anchor[0] * dw;
+  RC.y = y + cfg.anchor[1] * dh;
+}
+
+function mistTexture() {
+  const w = 640, h = 360, c = canvas(w, h), ctx = c.getContext('2d'), img = ctx.createImageData(w, h);
+  const n1 = valueNoise(51), n2 = valueNoise(52);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const m = fbm(n1, x / 120, y / 62, 5), tint = fbm(n2, x / 170, y / 170, 2);
+    const a = smooth(clamp((m - 0.3) * 2.2)), i = (y * w + x) * 4;
+    img.data[i] = lerp(112, 182, tint); img.data[i + 1] = lerp(122, 152, tint); img.data[i + 2] = lerp(204, 226, tint);
+    img.data[i + 3] = 255 * a;
+  }
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+function sparkleSprite() {
+  const c = canvas(64, 64), ctx = c.getContext('2d'), g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.12, 'rgba(240,240,255,0.85)');
+  g.addColorStop(0.35, 'rgba(170,182,255,0.28)');
+  g.addColorStop(1, 'rgba(120,130,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  return c;
+}
+function buildSparks() {
+  const r = rng(41);
+  for (let i = 0; i < 150; i++) {
+    sparks.push({ x: r() * W, y: r() * H, vx: (r() - 0.5) * 8, vy: -(4 + r() * 14), size: 0.8 + r() * r() * 4.5,
+                  tw: 0.4 + r() * 1.4, ph: r() * 6.28, sway: r() * 6.28, a: 0.3 + r() * 0.7 });
+  }
+}
+// ring glow: builds to a gentle swell at T.glow, then breathes
+function glowAt(t) {
+  const on = smooth(ramp(t, T.glow - 0.9, T.glow));
+  return on * (0.55 + 0.1 * Math.sin((t - T.glow) * 2.4)) + 0.45 * Math.exp(-(((t - T.glow) / 0.45) ** 2));
+}
+// slow push-in about the ring centre; the ring scales with the painting so it stays locked to the figure
+const pushIn = (t) => 1 + 0.055 * Math.sin(ramp(t, T.rajIn[0], T.rajOut[1]) * Math.PI / 2);
+
+function drawRaj(t) {
+  const ctx = $('rajCv').getContext('2d');
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, W, H);
+  const lt = t - T.rajIn[0];
+
+  // the painting, resolving through the mist
+  if (art) {
+    const k = pushIn(t);
+    ctx.save();
+    ctx.translate(RC.x, RC.y); ctx.scale(k, k); ctx.translate(-RC.x, -RC.y);
+    ctx.globalAlpha = smooth(ramp(t, T.artIn[0], T.artIn[1]));
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(art, AR.x, AR.y, AR.w, AR.h);
+    ctx.restore();
+  }
+
+  // mist: two layers drifting apart, thinning as the painting comes through
+  const mist = lerp(0.95, 0.2, smooth(ramp(t, T.mist[0], T.mist[1])));
+  ctx.globalCompositeOperation = 'screen';
+  ctx.globalAlpha = mist;
+  ctx.drawImage(mistTex, -300 + lt * 24, -150 + lt * 4, W * 1.4, H * 1.35);
+  ctx.save();
+  ctx.translate(W, 0); ctx.scale(-1, 1);
+  ctx.globalAlpha = mist * 0.65;
+  ctx.drawImage(mistTex, -320 + lt * 16, -60 - lt * 6, W * 1.6, H * 1.5);
+  ctx.restore();
+
+  // soft halo along the ring band
+  const g = glowAt(t);
+  if (g > 0) {
+    const k = pushIn(t), r0 = (RING.rIn - 90) * k, r1 = (RING.rOut + 110) * k, mid = ((RING.rIn + RING.rOut) / 2 * k - r0) / (r1 - r0);
+    const rg = ctx.createRadialGradient(RC.x, RC.y, r0, RC.x, RC.y, r1);
+    rg.addColorStop(0, 'rgba(180,190,255,0)');
+    rg.addColorStop(mid, `rgba(196,204,255,${0.2 * g})`);
+    rg.addColorStop(1, 'rgba(180,190,255,0)');
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = rg;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // drifting sparkles (seeded), twinkling
+  ctx.globalCompositeOperation = 'lighter';
+  const sa = smooth(ramp(t, T.rajIn[0] + 0.2, T.artIn[1]));
+  for (const s of sparks) {
+    const x = (((s.x + s.vx * lt + 12 * Math.sin(lt * 0.45 + s.sway)) % W) + W) % W;
+    const y = (((s.y + s.vy * lt) % H) + H) % H;
+    const tw = 0.5 + 0.5 * Math.sin(lt * s.tw * 2 * Math.PI + s.ph);
+    const edge = smooth(clamp(Math.min(x, y, W - x, H - y) / 60));
+    ctx.globalAlpha = sa * s.a * edge * (0.15 + 0.85 * tw * tw);
+    const R = s.size * 4.5;
+    ctx.drawImage(sparkSprite, x - R, y - R, 2 * R, 2 * R);
+    if (s.size > 3) {   // a faint four-point glint on the biggest ones
+      ctx.globalAlpha *= 0.5;
+      ctx.drawImage(sparkSprite, x - R * 2.6, y - R * 0.12, R * 5.2, R * 0.24);
+      ctx.drawImage(sparkSprite, x - R * 0.12, y - R * 2.6, R * 0.24, R * 5.2);
+    }
+  }
+
+  // vignette
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+  const vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.42, W / 2, H / 2, H * 1.05);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(0,0,0,0.6)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, W, H);
+}
+
+// The ring: thin double lines plus RAJ_TOP / RAJ_BOTTOM on two textPath arcs (live vector type, sharp at any scale).
+function buildRing() {
+  const NS = 'http://www.w3.org/2000/svg', svg = $('ringSvg'), { x: cx, y: cy } = RC;
+  const m = canvas(8, 8).getContext('2d');
+  m.font = `${RING.weight} ${RING.size}px Cinzel`;
+  const cap = m.measureText('H').actualBoundingBoxAscent;
+  const mid = (RING.rIn + RING.rOut) / 2, rTop = mid - cap / 2, rBot = mid + cap / 2;
+  const P = (r, a) => `${(cx + r * Math.cos(a)).toFixed(3)} ${(cy + r * Math.sin(a)).toFixed(3)}`;
+  const arc = (r, a0, a1, sweep) => `M ${P(r, a0)} A ${r} ${r} 0 ${Math.abs(a1 - a0) > Math.PI ? 1 : 0} ${sweep} ${P(r, a1)}`;
+  const E = 2.3;   // half-extent of the text arcs (rad): longer than the text, so tracking never runs off the path
+  const PI = Math.PI;
+  // each line is two halves drawn from 9 o'clock to 3 o'clock, over the top and under the bottom
+  const o = 0.006;   // the halves overlap slightly at 9 and 3 o'clock, so no hairline seam shows where they meet
+  const line = (r, w) => [arc(r, PI - o, 2 * PI + o, 1), arc(r, PI + o, -o, 0)]
+    .map((d) => `<path class="ln" pathLength="1" stroke-width="${w}" d="${d}"/>`).join('');
+  const row = (id, txt) => `<text id="${id}T" font-size="${RING.size}" font-weight="${RING.weight}" text-anchor="middle">`
+    + `<textPath href="#${id}" startOffset="50%" lengthAdjust="spacing">${[...txt].map((ch) => `<tspan>${ch}</tspan>`).join('')}</textPath></text>`;
+  svg.innerHTML = `<defs><path id="arcTop" d="${arc(rTop, -PI / 2 - E, -PI / 2 + E, 1)}"/>`
+    + `<path id="arcBot" d="${arc(rBot, PI / 2 + E, PI / 2 - E, 0)}"/></defs>`
+    + `<g id="ringG">${line(RING.rOut + 10, 1.6)}${line(RING.rOut, 5)}${line(RING.rIn, 5)}${line(RING.rIn - 10, 1.6)}`
+    + `${row('arcTop', RAJ_TOP)}${row('arcBot', RAJ_BOTTOM)}</g>`;
+  ringG = $('ringG');
+  ringLines = [...svg.querySelectorAll('.ln')];
+  const ringDur = T.ringDraw[1] - T.ringDraw[0];
+  ringRows = [['arcTopT', rTop, RING.topSpan], ['arcBotT', rBot, RING.bottomSpan]].map(([id, r, span]) => {
+    const tp = $(id).querySelector('textPath'), spans = [...tp.querySelectorAll('tspan')];
+    // each letter fades up as the drawing ring reaches it (letters' angle measured from 9 o'clock)
+    spans.forEach((sp, i) => {
+      const fromLeft = 90 + ((i + 0.5) / spans.length - 0.5) * span;
+      sp.t0 = T.ringDraw[0] + 0.1 + (fromLeft / 180) * ringDur;
+    });
+    return { tp, spans, len: (span * PI / 180) * r };
+  });
+}
+
+function drawRing(t) {
+  const rot = -RING.settleDeg * (1 - easeOut(ramp(t, T.rajIn[0], T.ringSettle)));
+  ringG.setAttribute('transform', `translate(${RC.x} ${RC.y}) scale(${pushIn(t).toFixed(5)}) rotate(${rot.toFixed(4)}) translate(${-RC.x} ${-RC.y})`);
+  const u = easeInOut(ramp(t, T.ringDraw[0], T.ringDraw[1]));
+  for (const p of ringLines) p.style.strokeDashoffset = 1 - u;
+  const track = lerp(RING.trackFrom, 1, easeOut(ramp(t, T.letters[0], T.letters[1])));
+  for (const r of ringRows) {
+    r.tp.setAttribute('textLength', (r.len * track).toFixed(3));
+    for (const sp of r.spans) sp.setAttribute('fill-opacity', smooth(ramp(t, sp.t0, sp.t0 + 0.9)).toFixed(4));
+  }
+  const g = glowAt(t);
+  $('ringSvg').style.filter = `drop-shadow(0 0 1.5px rgba(10,8,40,.6)) drop-shadow(0 2px 4px rgba(6,6,28,.6)) drop-shadow(0 0 ${(4 + 16 * g).toFixed(2)}px rgba(205,214,255,${(0.75 * g).toFixed(3)}))`;
+}
+
+let drawGrain = () => {};
+
+// ---------- the frame at time t ----------
+let sigLen = 0, certNext = null;
+function drawFrame(t) {
+  // 1. certificate
+  const cert = $('cert');
+  const co = fade(t, T.certIn, T.certOut);
+  cert.style.opacity = co;
+  const su = ramp(t, T.stamp, T.stamp + 0.16);
+  const thump = t > T.stamp + 0.16 ? Math.exp(-(t - T.stamp - 0.16) * 22) * Math.sin((t - T.stamp - 0.16) * 95) * 2.5 : 0;
+  let gate = { dx: 0, dy: 0, rot: 0 };
+  if (co > 0) {
+    const fc = $('filmCv').getContext('2d');
+    fc.setTransform(DPR, 0, 0, DPR, 0, 0);
+    gate = FX.projector(fc, W, H, t, T.certOut[1]);
+  }
+  const certScale = 1 + 0.015 * easeInOut(ramp(t, 0, T.certOut[1]));
+  const roll = gate.roll ?? 0;
+  $('certMove').style.transform = `translate(${gate.dx}px, ${gate.dy + roll + thump}px) rotate(${gate.rot}deg) scale(${certScale})`;
+  if (certNext) {
+    certNext.style.display = roll < 0 ? 'block' : 'none';
+    if (roll < 0) certNext.style.transform = `translate(${gate.dx}px, ${gate.dy + roll + H + 60}px) rotate(${gate.rot}deg) scale(${certScale})`;
+  }
+  const stamp = $('stamp');
+  stamp.style.opacity = su > 0 ? 0.85 * Math.min(1, su * 1.6) : 0;
+  stamp.style.transform = `rotate(-14deg) scale(${lerp(1.8, 1, su * su)})`;
+  const sigU = easeInOut(ramp(t, T.sig[0], T.sig[1]));
+  $('sigPath').style.strokeDashoffset = sigLen * (1 - sigU);
+  const sx = lerp(-12, 104, sigU);
+  const sm = `linear-gradient(90deg, #000 ${sx - 8}%, transparent ${sx}%)`;
+  $('sigImg').style.webkitMaskImage = sm;
+  $('sigImg').style.maskImage = sm;
+
+  // 2. production logo (Rajshri style)
+  const ro = fade(t, T.rajIn, T.rajOut);
+  $('raj').style.opacity = ro;
+  if (ro > 0) {
+    drawRaj(t);
+    drawRing(t);
+  }
+
+  drawGrain(t);
+}
+
+function nextPaint() {
+  return new Promise((res) => {
+    let done = false;
+    const finish = () => { if (!done) { done = true; res(); } };
+    requestAnimationFrame(() => requestAnimationFrame(finish));
+    setTimeout(finish, 250);
+  });
+}
+window.seek = (t) => { drawFrame(t); return nextPaint(); };
+
+// ---------- boot ----------
+async function boot() {
+  const families = ['600 26px "Cormorant Garamond"',
+    '700 118px Oswald', '500 20px Oswald', '28px "Special Elite"'];
+  await Promise.all([...families.map((f) => document.fonts.load(f)), document.fonts.load(`${RING.weight} ${RING.size}px Cinzel`, RAJ_TOP + RAJ_BOTTOM),
+    document.fonts.load('30px "Tiro Devanagari Hindi"', 'अंआशुभ'), document.fonts.load('30px "Tiro Devanagari Hindi"', 'AZaz/')]);
+  await document.fonts.ready;
+
+  $('frame').style.backgroundImage = borderTile();
+  const paperURL = paperTexture(), maskURL = stampMask();
+  await Promise.all([paperURL, maskURL].map((u) => { const i = new Image(); i.src = u; return i.decode(); }));
+  $('paperTex').style.backgroundImage = `url(${paperURL})`;
+  const mask = `url(${maskURL})`;
+  $('stamp').style.webkitMaskImage = mask;
+  $('stamp').style.maskImage = mask;
+  // dad's signature: drop a scan at credits/assets/signature.png (dark pen on white, or transparent PNG)
+  const sigImg = $('sigImg');
+  sigImg.src = 'assets/signature.png';
+  if (await sigImg.decode().then(() => true, () => false)) {
+    sigImg.parentElement.classList.add('has-img');
+    if (sigImg.naturalHeight < 224) console.error(`signature.png is ${sigImg.naturalHeight}px tall: under 224px it looks soft at 4K`);
+  }
+  const sp = $('sigPath');
+  sigLen = sp.getTotalLength();
+  sp.style.strokeDasharray = `${sigLen}`;
+  sp.style.strokeDashoffset = `${sigLen}`;   // undrawn, so the roll's clone (below) has no signature yet
+  sigImg.style.maskImage = sigImg.style.webkitMaskImage = 'linear-gradient(90deg, transparent, transparent)';
+
+  const rc = $('rajCv');
+  rc.width = W * DPR; rc.height = H * DPR;
+  drawGrain = FX.grain($('grain'), W, H, DPR);
+  // the next film frame, seen below the frame line during the start-up roll (stamp and signature not yet in)
+  certNext = $('certMove').cloneNode(true);
+  certNext.querySelector('#stamp').remove();
+  certNext.removeAttribute('id');
+  certNext.querySelectorAll('[id]').forEach((e) => e.removeAttribute('id'));
+  certNext.style.cssText = 'position:absolute;inset:0;transform-origin:50% 50%;display:none';
+  $('certMove').after(certNext);
+  const fcv = $('filmCv');
+  fcv.width = W * DPR; fcv.height = H * DPR;
+
+  await loadArt();
+  mistTex = mistTexture();
+  sparkSprite = sparkleSprite();
+  buildSparks();
+  buildRing();
+
+  const params = new URLSearchParams(location.search);
+  if (params.has('render')) { drawFrame(0); window.READY = true; return; }
+
+  // live preview: fit to window + player controls
+  const fit = () => {
+    const s = Math.min(innerWidth / W, innerHeight / H);
+    $('stage').style.transform = `translate(${(innerWidth - W * s) / 2}px, ${(innerHeight - H * s) / 2}px) scale(${s})`;
+  };
+  fit();
+  addEventListener('resize', fit);
+  startPlayer({ end: T.end, drawFrame, audioSrc: '../src/assets/music/jahaan-acoustic.mp3' });
+}
+boot();
+</script>
+</body>
+</html>

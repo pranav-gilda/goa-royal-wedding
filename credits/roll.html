@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Credits Roll</title>
+<!--
+  Data-driven credit cards. The cards come from credits.js (one cue per card); this page only draws them.
+  Same contract as index.html: every visual is a pure function of time, seek(t) draws the frame at t,
+  window.READY once fonts and images are loaded, T.end is the length.
+  Preview: open in a browser (click for music). ?t=12 freezes at 12 s, ?cue=4 freezes in the middle of
+  the 4th cue, ?safe shows the 90% title-safe frame. Layout problems (text under 22 px, text outside
+  title-safe, lines finer than 1.5 px) are logged with console.error, so render.mjs prints them.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600&family=Cormorant+Garamond:wght@600&family=Homemade+Apple&family=La+Belle+Aurore&family=Lato:ital,wght@0,400;0,700;1,400;1,700&family=Tiro+Devanagari+Hindi&display=block" rel="stylesheet">
+<style>
+  :root { --ink: #dfe5ee; --label: #c6cfdb; --script: #e9edf3; --warm: #eee8dc; --frame: #8dbcaa; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: #000;
+           overflow: hidden; transform-origin: 0 0; }
+  .card { position: absolute; inset: 0; opacity: 0; display: none; }
+  .block { position: absolute; left: 50%; top: 47%; width: max-content; text-align: center;
+           transform: translate(-50%, -50%); transform-origin: 50% 50%; color: var(--ink);
+           font-family: 'Lato', sans-serif; white-space: nowrap; }
+
+  .label { font-style: italic; font-size: 26px; letter-spacing: .08em; text-transform: uppercase;
+           color: var(--label); line-height: 1.3; }
+
+  /* logo */
+  .logos { display: flex; justify-content: center; align-items: flex-start; gap: 96px; margin-top: 26px; }
+  .logo { display: flex; flex-direction: column; align-items: center; }
+  .logo img { display: block; width: auto; max-width: 520px; object-fit: contain; }
+  .cap { font-size: 26px; margin-top: 18px; line-height: 1.3; }
+
+  /* names / grateful */
+  .names .label, .grateful .label { margin-bottom: 18px; }
+  .line { font-size: 38px; line-height: 1.45; }
+  .serif .line { font-family: 'Cormorant Garamond', serif; font-weight: 600; }
+  .grateful .label { font-weight: 700; }
+
+  /* list */
+  .list .label { margin-bottom: 16px; }
+  .list .line { font-size: 31px; line-height: 1.42; }
+  .list .group + .group { margin-top: 34px; }
+
+  /* handwriting */
+  .sline { display: block; width: max-content; padding: .28em .55em .4em .35em; line-height: 1.2;
+           font-family: 'La Belle Aurore', cursive; font-size: 66px; color: var(--script);
+           -webkit-text-stroke: .5px var(--script);   /* a slightly heavier pen so it reads on a big screen */
+           -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
+  .note { text-align: left; }
+  .tribute { display: flex; align-items: center; gap: 44px; }
+  .tribute.left { flex-direction: row-reverse; }
+  .photo { display: flex; flex-direction: column; align-items: center; }
+  .photo .pf { border: 2px solid var(--frame); width: 292px; height: 372px; background: #111; }
+  .photo .pf img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .photo { position: relative; }
+  .photo .slide { position: absolute; left: 0; top: 0; }
+  .photo .slide:first-child { position: relative; }
+  .photo .slide .cap { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); white-space: nowrap; }
+  .photo .cap { font-family: 'Cormorant Garamond', 'Tiro Devanagari Hindi', serif; font-synthesis: none; font-weight: 600; font-size: 42px; margin-top: 24px;
+                color: var(--warm); letter-spacing: .03em; }
+
+  /* presents */
+  .presents { font-family: 'Cinzel', serif; color: var(--warm); }
+  .presents .p1 { font-size: 54px; font-weight: 500; }
+  .presents .p2 { font-size: 27px; font-weight: 600; margin-top: 18px; }
+
+  #grain { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; mix-blend-mode: overlay;
+           opacity: .11; pointer-events: none; }
+  #safe { position: absolute; left: 96px; top: 54px; width: 1728px; height: 972px; display: none;
+          border: 2px dashed rgba(255, 80, 80, .6); pointer-events: none; }
+  #hint { position: fixed; left: 16px; bottom: 12px; color: #777; font: 13px system-ui, sans-serif; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="grain"></canvas>
+  <div id="safe"></div>
+</div>
+<div id="hint"></div>
+
+<script src="fx.js"></script>
+<script src="player.js"></script>
+<script src="credits.js"></script>
+<script>
+const W = 1920, H = 1080;
+const SAFE = { x0: W * 0.05, y0: H * 0.05, x1: W * 0.95, y1: H * 0.95 };
+const MIN_FONT = 22, MIN_LINE = 1.5;
+const $ = (id) => document.getElementById(id);
+
+// ---------- helpers (copied from index.html) ----------
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, u) => a + (b - a) * u;
+const ramp = (t, a, b) => clamp((t - a) / Math.max(1e-4, b - a));
+const smooth = (u) => u * u * (3 - 2 * u);
+const fade = (t, [a, b], [c, d]) => smooth(ramp(t, a, b)) * (1 - smooth(ramp(t, c, d)));
+
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+// ---------- timeline from credits.js ----------
+const DEFAULTS = { fadeIn: 0.6, fadeOut: 0.5, y: 0.47, drift: 0.018 };
+const TYPE_DEFAULTS = { list: { y: 0.5 }, tribute: { y: 0.5 }, note: { y: 0.5, drift: 0.012 }, presents: { y: 0.5, drift: 0 } };
+const cues = (window.CREDITS?.cues ?? []).map((c, i) => ({ ...DEFAULTS, ...TYPE_DEFAULTS[c.type], ...c, n: i + 1 }));
+const T = { end: window.CREDITS?.end ?? Math.max(0, ...cues.map((c) => c.at + c.dur)) + 0.4, cues };
+window.T = T;
+
+// ---------- placeholder images (canvas -> dataURL, drawn at 2x for 4K) ----------
+function roundRect(x, X, Y, w, h, r) {
+  x.beginPath();
+  x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r);
+  x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath();
+}
+function placeholderLogo(text) {
+  const h = 340, probe = canvas(1, 1).getContext('2d');
+  probe.font = 'italic 400 65px Lato';
+  const w = Math.max(730, Math.ceil(probe.measureText(text || '').width) + 156);
+  const c = canvas(w, h), x = c.getContext('2d');
+  roundRect(x, 5, 5, w - 10, h - 10, 28);
+  x.fillStyle = '#d9d5cc'; x.fill();
+  x.lineWidth = 8; x.strokeStyle = '#8b867c'; x.setLineDash([24, 16]); x.stroke(); x.setLineDash([]);
+  x.fillStyle = '#3a3833'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.font = '700 120px Lato';
+  x.fillText('LOGO', w / 2, text ? h * 0.4 : h / 2);
+  if (text) { x.font = 'italic 400 65px Lato'; x.fillText(text, w / 2, h * 0.74); }
+  return c.toDataURL();
+}
+function placeholderPhoto(text) {
+  // drawn at 1.5x the 4K size of its frame so the slow zoom never upscales it
+  const k = 1.5, w = 584 * k, h = 744 * k, c = canvas(w, h), x = c.getContext('2d');
+  x.scale(k, k);
+  const g = x.createLinearGradient(0, 0, 0, 744);
+  g.addColorStop(0, '#454b52'); g.addColorStop(1, '#1d2125');
+  x.fillStyle = g; x.fillRect(0, 0, 584, 744);
+  x.fillStyle = '#5d646c';
+  x.beginPath(); x.arc(292, 744 * 0.4, 112, 0, Math.PI * 2); x.fill();
+  x.beginPath(); x.ellipse(292, 744 * 0.86, 230, 150, 0, Math.PI, 0); x.fill();
+  x.fillStyle = '#d3d8df'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.font = '700 72px Lato'; x.fillText('PHOTO', 292, 744 * 0.1);
+  if (text) { x.font = 'italic 400 52px Lato'; x.fillText(text, 292, 744 * 0.2); }
+  return c.toDataURL();
+}
+const images = [];
+function image(src) {
+  const img = new Image();
+  img.src = src;
+  images.push(img);
+  return img;
+}
+
+// ---------- card builders: each returns the .block element ----------
+function labelEl(c) { return c.label ? el('div', 'label', c.label) : null; }
+function append(parent, ...kids) { kids.forEach((k) => k && parent.appendChild(k)); return parent; }
+function sized(e, size) { if (size) e.style.fontSize = `${size}px`; return e; }
+
+function scriptLine(c, text, indent = 0) {
+  const s = el('div', 'sline', text);
+  if (c.font) s.style.fontFamily = `'${c.font}', cursive`;
+  sized(s, c.size);
+  if (indent) s.style.marginLeft = `${indent * 1.1}em`;
+  return s;
+}
+
+const BUILD = {
+  logo(c) {
+    const b = el('div', 'logo-card'), row = el('div', 'logos');
+    const n = c.logos?.length ?? 0, hDef = n >= 3 ? 130 : n === 2 ? 150 : 165;
+    for (const L of c.logos ?? []) {
+      const item = el('div', 'logo'), img = image(L.src ?? placeholderLogo(L.text));
+      img.style.height = `${L.h ?? hDef}px`;
+      append(item, img, L.caption ? el('div', 'cap', L.caption) : null);
+      row.appendChild(item);
+    }
+    return append(b, labelEl(c), row);
+  },
+  names(c) {
+    const b = el('div', `names ${c.font === 'serif' ? 'serif' : ''}`);
+    append(b, labelEl(c));
+    for (const l of c.lines ?? []) b.appendChild(sized(el('div', 'line', l), c.size));
+    return b;
+  },
+  list(c) {
+    const b = el('div', 'list');
+    append(b, labelEl(c));
+    const groups = c.groups ?? [c.lines ?? []];
+    for (const g of groups) {
+      const ge = el('div', 'group');
+      for (const l of g) ge.appendChild(sized(el('div', 'line', l), c.size));
+      b.appendChild(ge);
+    }
+    return b;
+  },
+  grateful(c) {
+    const b = el('div', 'grateful');
+    append(b, labelEl(c));
+    for (const l of c.lines ?? []) b.appendChild(sized(el('div', 'line', l), c.size));
+    return b;
+  },
+  tribute(c) {
+    const b = el('div', `tribute ${c.photoSide === 'left' ? 'left' : ''}`);
+    if (c.photos) {   // one handwritten line, several photos dissolving one into the next
+      const ph = el('div', 'photo');
+      c.slides = c.photos.map((p) => {
+        const sl = el('div', 'slide'), pf = el('div', 'pf');
+        if (p.w) pf.style.width = `${p.w}px`;
+        if (p.h) pf.style.height = `${p.h}px`;
+        pf.appendChild(image(p.src ?? placeholderPhoto(p.text)));
+        const cap = p.caption ? el('div', 'cap', p.caption) : null;
+        append(sl, pf, cap);
+        ph.appendChild(sl);
+        return { pf, cap };
+      });
+      return c.text ? append(b, scriptLine(c, c.text), ph) : append(b, ph);
+    }
+    const p = c.photo ?? {}, ph = el('div', 'photo'), pf = el('div', 'pf');
+    if (p.w) pf.style.width = `${p.w}px`;
+    if (p.h) pf.style.height = `${p.h}px`;
+    pf.appendChild(image(p.src ?? placeholderPhoto(p.text)));
+    append(ph, pf, p.caption ? el('div', 'cap', p.caption) : null);
+    return c.text ? append(b, scriptLine(c, c.text), ph) : append(b, ph);   // photo-only cards centre the photo
+  },
+  note(c) {
+    const b = el('div', 'note');
+    for (const l of c.lines ?? []) {
+      const o = typeof l === 'string' ? { text: l } : l;
+      b.appendChild(scriptLine(c, o.text, o.indent));
+    }
+    return b;
+  },
+  presents(c) {
+    const b = el('div', 'presents');
+    return append(b, el('div', 'p1', c.name ?? ''), el('div', 'p2', (c.sub ?? 'Present').toUpperCase()));
+  },
+};
+
+function build() {
+  const stage = $('stage'), grain = $('grain');
+  for (const c of cues) {
+    const card = el('div', 'card'), block = BUILD[c.type]?.(c);
+    if (!block) { console.error(`cue ${c.n}: unknown type "${c.type}"`); continue; }
+    block.classList.add('block');
+    block.style.top = `${c.y * 100}%`;
+    card.appendChild(block);
+    stage.insertBefore(card, grain);
+    Object.assign(c, { el: card, block, shown: false });
+    c.p1 = block.querySelector('.p1');
+    c.p2 = block.querySelector('.p2');
+  }
+}
+
+// ---------- handwriting: each line is revealed left to right by a soft-edged mask ----------
+const PEN_CPS = 11, LINE_GAP = 0.22;
+function planWriting(c) {
+  const lines = [...c.block.querySelectorAll('.sline')];
+  if (!lines.length) return;
+  const durs = lines.map((s) => clamp(s.textContent.length / (c.writeSpeed ?? PEN_CPS), 0.6, 2.2));
+  const start = c.at + (c.writeDelay ?? 0.45);
+  const latest = c.at + c.dur - c.fadeOut - 0.9;          // leave time to read it written out
+  const total = durs.reduce((a, d) => a + d, 0) + LINE_GAP * (lines.length - 1);
+  const k = Math.min(1, Math.max(0.3, latest - start) / total);
+  let t0 = start;
+  c.writes = lines.map((s, i) => {
+    const w = { s, t0, t1: t0 + durs[i] * k, width: s.offsetWidth, soft: s.offsetHeight * 0.45 };
+    t0 = w.t1 + LINE_GAP * k;
+    return w;
+  });
+}
+function setWrite(w, p) {
+  let m = 'none';
+  if (p < 1) {
+    const x = p * (w.width + w.soft);
+    m = `linear-gradient(90deg, #000 ${x - w.soft}px, transparent ${x}px)`;
+  }
+  if (w.last === m) return;
+  w.last = m;
+  w.s.style.webkitMaskImage = m;
+  w.s.style.maskImage = m;
+}
+
+// ---------- layout checks: min text size, title-safe, line widths ----------
+function checkLayout(c) {
+  const issues = [];
+  const all = [c.block, ...c.block.querySelectorAll('*')];
+  for (const e of all) {
+    const cs = getComputedStyle(e);
+    const hasText = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+    if (hasText && parseFloat(cs.fontSize) < MIN_FONT) issues.push(`text "${e.textContent.slice(0, 30)}" is ${cs.fontSize}`);
+    for (const side of ['Top', 'Right', 'Bottom', 'Left']) {
+      const bw = parseFloat(cs[`border${side}Width`]);
+      if (cs[`border${side}Style`] !== 'none' && bw > 0 && bw < MIN_LINE) issues.push(`border ${bw}px on .${e.className}`);
+    }
+    if (e.tagName === 'IMG' && e.naturalHeight && e.naturalHeight < e.getBoundingClientRect().height * 2)
+      issues.push(`image ${e.naturalWidth}x${e.naturalHeight} is shown at ${Math.round(e.getBoundingClientRect().height)} px tall: needs at least ${Math.ceil(e.getBoundingClientRect().height * 2)} px for 4K`);
+    if (hasText || e.tagName === 'IMG') {
+      let r = e.getBoundingClientRect();
+      if (hasText) { const rg = document.createRange(); rg.selectNodeContents(e); r = rg.getBoundingClientRect(); }
+      if (r.left < SAFE.x0 || r.right > SAFE.x1 || r.top < SAFE.y0 || r.bottom > SAFE.y1)
+        issues.push(`"${(e.textContent || e.tagName).slice(0, 30)}" is outside title-safe`);
+    }
+  }
+  return issues.map((s) => `cue ${c.n} (${c.type}): ${s}`);
+}
+
+let drawGrain = () => {};
+
+// ---------- the frame at time t ----------
+function drawFrame(t) {
+  for (const c of cues) {
+    if (!c.el) continue;
+    const o = fade(t, [c.at, c.at + c.fadeIn], [c.at + c.dur - c.fadeOut, c.at + c.dur]);
+    if (o <= 0) {
+      if (c.shown) { c.el.style.display = 'none'; c.shown = false; }
+      continue;
+    }
+    if (!c.shown) { c.el.style.display = 'block'; c.shown = true; }
+    c.el.style.opacity = o;
+    const u = ramp(t, c.at, c.at + c.dur);
+    c.block.style.transform = `translate(-50%, -50%) scale(${1 + c.drift * u})`;
+    if (c.writes) for (const w of c.writes) setWrite(w, ramp(t, w.t0, w.t1));
+    if (c.slides) {
+      // slide k dissolves in over the one before (an opaque photo on top: no dip); the name underneath cross-fades
+      const hold = c.photoHold ?? 3.4, xf = c.dissolve ?? 0.7;
+      const inAt = (k) => (k === 0 ? 1 : smooth(ramp(t, c.at + c.fadeIn + k * hold + (k - 1) * xf, c.at + c.fadeIn + k * (hold + xf))));
+      c.slides.forEach((sl, k) => {
+        const a = inAt(k), next = k + 1 < c.slides.length ? inAt(k + 1) : 0;
+        sl.pf.style.opacity = next >= 1 ? 0 : a;
+        // names hand over rather than overlap: the old one leaves in the first half of the dissolve, the new one arrives in the second
+        if (sl.cap) sl.cap.style.opacity = (k === 0 ? 1 : clamp(a * 2 - 1)) * (1 - clamp(next * 2));
+        sl.pf.parentElement.style.zIndex = k;
+      });
+    }
+    if (c.p1) {
+      const track = lerp(0.1, 0.16, u);
+      for (const [e, ls] of [[c.p1, track], [c.p2, track * 3]]) {
+        e.style.letterSpacing = `${ls}em`;
+        e.style.paddingLeft = `${ls}em`;   // trailing tracking would push the line off-centre
+      }
+    }
+  }
+  drawGrain(t);
+}
+
+function nextPaint() {
+  return new Promise((res) => {
+    let done = false;
+    const finish = () => { if (!done) { done = true; res(); } };
+    requestAnimationFrame(() => requestAnimationFrame(finish));
+    setTimeout(finish, 250);
+  });
+}
+window.seek = (t) => { drawFrame(t); return nextPaint(); };
+
+// ---------- boot ----------
+async function boot() {
+  const faces = ['400 38px Lato', 'italic 400 26px Lato', 'italic 700 26px Lato', '700 40px Lato',
+    '600 42px "Cormorant Garamond"', '500 54px Cinzel', '600 27px Cinzel', '66px "La Belle Aurore"', '66px "Homemade Apple"'];
+  faces.push('42px "Tiro Devanagari Hindi"');
+  await Promise.all(faces.map((f) => document.fonts.load(f)));
+  await document.fonts.ready;
+
+  build();
+  await Promise.all(images.map((img) => img.decode().catch(() => console.error(`image failed to load: ${img.src.slice(0, 80)}`))));
+
+  // measure with every card laid out at rest, then hide them again
+  const issues = [];
+  for (const c of cues) {
+    if (!c.el) continue;
+    c.el.style.display = 'block';
+    planWriting(c);
+    c.block.style.transform = `translate(-50%, -50%) scale(${1 + c.drift})`;
+    issues.push(...checkLayout(c));
+    c.el.style.display = 'none';
+  }
+  issues.forEach((s) => console.error(s));
+  window.LAYOUT_ISSUES = issues;
+
+  drawGrain = FX.grain($('grain'), W, H, Math.max(1, window.devicePixelRatio || 1));
+  window.SEGMENTS = segments();
+
+  const params = new URLSearchParams(location.search);
+  if (params.has('render')) { drawFrame(0); window.READY = true; return; }
+
+  // live preview: fit to window + player controls
+  const fit = () => {
+    const s = Math.min(innerWidth / W, innerHeight / H);
+    $('stage').style.transform = `translate(${(innerWidth - W * s) / 2}px, ${(innerHeight - H * s) / 2}px) scale(${s})`;
+  };
+  fit();
+  addEventListener('resize', fit);
+  if (params.has('safe')) $('safe').style.display = 'block';
+  const cueN = params.has('cue') ? cues[parseInt(params.get('cue'), 10) - 1] : null;
+  startPlayer({
+    end: T.end, drawFrame, audioSrc: '../src/assets/music/jahaan-acoustic.mp3',
+    start: cueN ? cueN.at + cueN.dur * 0.6 : undefined,
+    note: issues.length ? `⚠ ${issues.length} layout issue(s): see console` : '',
+  });
+}
+
+// pipeline contract: pieces that start and end on black. Overlapping cues share a piece; each piece's key
+// is its cues' raw data, so editing one name re-renders only that piece.
+function segments() {
+  const raw = window.CREDITS?.cues ?? [];
+  const order = cues.map((c, i) => i).sort((a, b) => cues[a].at - cues[b].at);
+  const groups = [];
+  for (const i of order) {
+    const c = cues[i], g = groups[groups.length - 1];
+    if (g && c.at < g.end) { g.idx.push(i); g.end = Math.max(g.end, c.at + c.dur); }
+    else groups.push({ idx: [i], at: c.at, end: c.at + c.dur });
+  }
+  return groups.map((g, k) => {
+    const start = k === 0 ? 0 : (groups[k - 1].end + g.at) / 2;
+    const end = k === groups.length - 1 ? T.end : (g.end + groups[k + 1].at) / 2;
+    const main = cues[g.idx[0]];
+    const writeEnd = Math.max(0, ...g.idx.flatMap((i) => (cues[i].writes ?? []).map((w) => w.t1)));
+    const still = writeEnd ? Math.min(writeEnd + 0.25, main.at + main.dur - main.fadeOut - 0.05) : main.at + main.dur * 0.6;
+    return { id: `${String(k + 1).padStart(2, '0')}-${main.type}`, start, end, still,
+             key: JSON.stringify({ start, end, cues: g.idx.map((i) => raw[i]) }) };
+  });
+}
+window.STYLE_DEPS = ['fx.js', 'player.js'];
+boot();
+</script>
+</body>
+</html>
