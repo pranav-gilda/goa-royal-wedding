@@ -52,6 +52,7 @@
   .ftext { text-align: left; }
   .ftext .rule { margin: 26px 0; }
   .ftext .role { padding-left: 0; }
+  .role.after { margin-top: 22px; }
   .row.right .ftext { text-align: right; }
   .row.right .ftext .rule { margin-left: auto; }
   .row.right .ftext .role { padding: 0 .08em 0 0; }
@@ -259,6 +260,10 @@ function build() {
         c.names = nameEl(r.lines ?? [r.name ?? '']);
         block.appendChild(c.names);
       }
+      if (r.after) {   // a script line under the names ("Presents"), fading in with them
+        c.after = el('div', 'role after', r.after);
+        block.appendChild(c.after);
+      }
     }
     if (r.mandala) {
       c.mandala = image(MANDALA.src);
@@ -350,6 +355,7 @@ function pose(c, local, check = false) {
   const namesIn = check ? 1 : smooth(ramp(local, 0.1, 0.5));   // names readable fast: they hold >= 2.3 s on screen
   if (c.names) {
     c.names.style.opacity = namesIn;
+    if (c.after) c.after.style.opacity = namesIn;
     const ls = check ? LS0 : lerp(LS0, LS1, easeOut(ramp(local, 0.1, 1.2)));
     c.names.style.setProperty('--ls', `${ls.toFixed(4)}em`);
   }

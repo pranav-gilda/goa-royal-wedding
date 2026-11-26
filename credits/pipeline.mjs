@@ -136,6 +136,8 @@ function assetFiles() {
     .filter((f) => !AUDIO_EXT.test(f) && isFile(resolve(CREDITS_DIR, f))).sort();
 }
 
+// Note: every page hashes all of assets/, so a new file there re-renders the whole film. Files that only one page
+// uses (e.g. the signature in credits/sig/) live outside assets/ and are listed in that page's STYLE_DEPS instead.
 function pageMeta(page, info, assets) {
   const deps = info.styleDeps ?? [];
   const styleHash = sha1(VERSION, readFileSync(resolve(CREDITS_DIR, page)), ...[...deps, ...assets].flatMap((d) => {

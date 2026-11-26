@@ -193,7 +193,7 @@ window.SEGMENTS = [
   { id: 'certificate', start: 0, end: 10.15, key: 'certificate', still: 8.0 },
   { id: 'rajshri', start: 10.15, end: T.end, key: `rajshri ${ART.src} ${ART_FALLBACK.src}`, still: 13.6 },
 ];
-window.STYLE_DEPS = ['fx.js', 'player.js'];
+window.STYLE_DEPS = ['fx.js', 'player.js', 'sig/signature.png'];   // the signature only affects this page
 
 const W = 1920, H = 1080;
 const DPR = Math.max(1, window.devicePixelRatio || 1);
@@ -653,9 +653,10 @@ async function boot() {
   const mask = `url(${maskURL})`;
   $('stamp').style.webkitMaskImage = mask;
   $('stamp').style.maskImage = mask;
-  // dad's signature: drop a scan at credits/assets/signature.png (dark pen on white, or transparent PNG)
+  // dad's signature: credits/sig/signature.png (transparent PNG, black ink). Kept outside assets/ so that
+  // changing it re-renders only this page; it is in STYLE_DEPS above.
   const sigImg = $('sigImg');
-  sigImg.src = 'assets/signature.png';
+  sigImg.src = 'sig/signature.png';
   if (await sigImg.decode().then(() => true, () => false)) {
     sigImg.parentElement.classList.add('has-img');
     if (sigImg.naturalHeight < 224) console.error(`signature.png is ${sigImg.naturalHeight}px tall: under 224px it looks soft at 4K`);

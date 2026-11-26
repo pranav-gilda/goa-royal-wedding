@@ -26,12 +26,10 @@ window.CREDITS = {
     { at: 0.5, dur: 12.7, type: 'tribute', text: 'We miss you…', writeDelay: 0.5, photoHold: 3.4, dissolve: 0.7,
       photos: [
         { ...TRIBUTE_PHOTO, src: 'assets/tribute/ghanshyam-dasji-gilda.jpg', caption: 'स्व. श्री Ghanshyam Dasji Gilda' },
-        { ...TRIBUTE_PHOTO, src: 'assets/tribute/rajesh-gilda.jpg', caption: 'स्व. श्री Rajesh Gilda' },
+        { ...TRIBUTE_PHOTO, src: 'assets/tribute/rajesh-gilda.jpg', caption: 'स्व. श्री Rajeshji Gilda' },
         { ...TRIBUTE_PHOTO, src: 'assets/tribute/om-prakashji-mundada.jpg', caption: 'स्व. श्री Om Prakashji Mundada' },
       ] },
 
-    // slow fade to black before the cast & crew cards (cast.html)
-    { at: 13.6, dur: 4.6, fadeOut: 1.6, type: 'presents', name: 'The Families of Hrishikesh & Nandita', sub: 'Present' },
   ],
-  end: 18.4,
+  end: 13.6,   // the families' "Presents" card now opens cast.html
 };
