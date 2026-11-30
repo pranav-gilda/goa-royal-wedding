@@ -27,10 +27,10 @@ window.CAST = {
   cards: [
     { role: 'The families of', lines: ['Hrishikesh & Nandita'], after: 'Presents', hold: 3.6, mandala: { x: 960, y: 540, size: 1000 } },
     { role: 'Featuring…', name: 'Hrishikesh Gilda',
-      photo: { src: 'assets/cast/baby-hrishikesh.jpg', side: 'left', focus: [0.5, 0.44], radius: [0.5, 0.5], scale: 0.65, allowUpscale: 1.32 },
+      photo: { src: 'cast-photos/groom-hrishikesh.jpg', side: 'left', focus: [0.5, 0.5], radius: [0.5, 0.5], scale: 0.886, allowUpscale: 1.8, frame: 'arch' },
       mandala: { at: 'photo', size: 1060 } },
     { role: 'Featuring…', name: 'Nandita Gowlikar',
-      photo: { src: 'assets/cast/baby-nandita.jpg', side: 'right', focus: [0.34, 0.47], radius: [0.4, 0.52], scale: 0.65, allowUpscale: 1.32 },
+      photo: { src: 'cast-photos/bride-nandita.jpg', side: 'right', focus: [0.5, 0.5], radius: [0.5, 0.5], scale: 0.875, allowUpscale: 1.8, frame: 'arch' },
       mandala: { at: 'photo', size: 1060 } },
     { role: 'Costume Design by', logo: { src: 'assets/cast/iluush.png', w: 620 } },
     { role: 'Production Design and Stylists', name: 'Mahesh Gildda & Hrishi Gilda', mandala: { x: 170, y: 560, size: 1000 } },
@@ -52,6 +52,8 @@ window.CAST = {
     { role: 'Our gratitude to', hold: 6.5, rotateEvery: 3.0,
       rotate: [['Ajayji and Nirupaji', 'Gowlikar & Family'], ['Susheela Devi, Pavan Kumarji,', 'Sarita Mundada & Family']],
       mandala: { x: 190, y: 540, size: 1000 } },
-    { role: 'With the blessings of', name: 'Yashoda Devi Gilda', hold: 3.6, mandala: { x: 960, y: 540, size: 1000 } },
+    { role: 'With the blessings of', lines: ['Yashoda Devi', 'Gilda'], hold: 3.6,
+      photo: { src: 'cast-photos/dadi-yashoda.jpg', side: 'left', focus: [0.5, 0.5], radius: [0.5, 0.5], scale: 0.7, allowUpscale: 1.45, frame: 'arch' },
+      mandala: { at: 'photo', size: 1060 } },
   ],
 };
